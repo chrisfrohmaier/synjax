@@ -1,0 +1,61 @@
+# CLAUDE.md
+
+Guidance for Claude Code working in this repository. Read this first, then `docs/PLAN.md`.
+
+## What this project is
+
+synjax is a JAX rewrite of the SYN++ supernova spectrum model, so spectra can be fitted fast on GPUs with full posteriors (NUTS in NumPyro) instead of SYNAPPS's gradient-free best fit. The science goal is to fit thousands of Type Ia spectra from 4MOST/TiDES, with LSST light curves, and build a classification from measured properties. Background and reasoning: `docs/PLAN.md`, `docs/IDEAS.md`.
+
+The user is an astrophysicist who supervises a PhD student, Ed Charleton, whose code SIREN (Julia, template fitting with a host-galaxy component) is related. Do not build host-template fitting that duplicates SIREN without the user's say-so. The agreed design has SIREN supply priors to synjax.
+
+## Current state
+
+- `src/synjax/` holds a working single-ion (Si II) forward model with exact gradients. Tests pass.
+- **Atomic data are placeholders** (`opacity.py`). Do not treat any output as science until real data are loaded.
+- **Matches SYN++ to 0.016** with the same Si II line list (2026-11-23; see the Validation log in `docs/PLAN.md`). SYN++ is installed at `~/local/bin/syn++`, data in `~/local/share/es/`. Rerun the comparison after any change to the model and record it in the log.
+- Next steps, in order, are in `docs/PLAN.md` under "Build order".
+
+## Commands
+
+Run everything from the project venv in `.venv/` (git ignores it). Do not use the system or conda Python.
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev,inference]"   # once
+.venv/bin/pytest
+~/local/bin/syn++ validation/synpp/si2_test.yaml > validation/synpp/si2.dat   # SYN++ is installed on this machine
+.venv/bin/python validation/synpp/compare_synpp.py           # needs si2.dat and si2_cont.dat
+.venv/bin/python validation/synpp/compare_synpp_linelist.py  # synjax on SYN++'s own line list
+.venv/bin/jupyter nbconvert --to notebook --execute notebooks/01_spectrum_from_scratch.ipynb --output /tmp/check.ipynb
+```
+
+## Code rules
+
+- **Pure functions, fixed shapes.** Everything in the model must work under `jit`, `grad` and `vmap`. No Python control flow on traced values; use `jnp.where`, `lax.scan`, `lax.cond`. Pad atomic data to fixed shapes and mask.
+- **Double precision.** `jax_enable_x64` is set in `synjax/__init__.py`. Keep it.
+- **Units.** km/s, angstroms, kelvin, eV. Convert at the boundary when reading or writing SYN++ files (1000 km/s, 1000 K).
+- **Smoothness.** Never add a hard cutoff or step into the model. Use sigmoid edges with an explicit width, as in `tau_profile`. Guard square roots and divisions so gradients stay finite (see `dilution`).
+- **Parameters** are passed as a dict: `log_tau, t_exc, v_min, v_max, v_e, v_phot, t_phot`. Fit log optical depth, not optical depth.
+- **Tests.** Every new physics function gets a test. Every new parameter gets a gradient-versus-finite-difference check in `tests/test_gradients.py`.
+- `T_phot` has only a small gradient in the normalised spectrum: it enters only through the different Doppler shifts of the photosphere's light and the lines' glow, as in SYN++. Do not "fix" this; it grows once the warping polynomial is added.
+- **Follow SYN++ unless told otherwise**, and log every deliberate change in "Differences from SYN++" in `docs/PLAN.md`. The user wants to improve on SYN++ where we can (an exact relativistic mode is planned), with each change stated plainly in the docs and any paper.
+
+## Documentation rule (important)
+
+The user wants this project to double as a teaching tool. **Whenever you add or change library code, add or update the matching tutorial notebook in `notebooks/`.** Use the `write-tutorial` skill in `.claude/skills/`. In short: physics in plain words first, then the equation in LaTeX, then the code in small blocks, each explained, with a runnable example and plot per section. Write for a beginner. The notebook teaches; the library holds the code; the notebook ends by checking the library matches.
+
+Keep `README.md` (status table, layout) and `docs/PLAN.md` up to date when things change.
+
+## Writing style
+
+The user follows Orwell's rules for all prose, including docstrings, comments, notebooks and docs:
+
+- No stock metaphors or worn phrases.
+- Short words over long ones; plain English over jargon where an everyday word exists.
+- Cut every word that can be cut.
+- Active voice.
+- Say exactly what you mean; prefer concrete to abstract.
+
+## Skills
+
+- `.claude/skills/write-tutorial/` : how to write and check a tutorial notebook.
+- `.claude/skills/validate-against-synpp/` : how to compare synjax with SYN++ and record the result.

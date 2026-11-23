@@ -1,0 +1,91 @@
+# Plan: rewriting SYN++ in JAX
+
+## Goal
+
+Replace SYNAPPS fitting with a differentiable SYN++ forward model in JAX. This fixes two problems:
+
+- **Speed.** Fits take hours on CPUs. JAX compiles the model and runs it on a GPU, many spectra at once.
+- **Error bars.** SYNAPPS uses APPSPACK, a pattern-search optimiser with no gradients, and returns one best fit. With JAX gradients we can sample the full posterior with NUTS in NumPyro.
+
+The forward model itself must be in JAX. Wrapping the C++ code gives no gradients.
+
+## Background
+
+- SYN++ and SYNAPPS are part of ES (Elementary Supernova), by R. C. Thomas, P. E. Nugent and J. C. Meza (2011, PASP 123, 237). Source: github.com/rcthomas/es.
+- SYN++ makes one synthetic spectrum. It assumes Sobolev optical depths, a sharp photosphere and pure resonance scattering, with OpenMP loops.
+- SYNAPPS wraps SYN++ in APPSPACK, a parallel derivative-free optimiser.
+
+## Size of the problem: SN 2011fe
+
+Published SYNAPPS fits of SN 2011fe use about 10 to 12 ions, for example C I, C II, O I, Mg II, Si II, Si III, S II, Ca II, Fe II, Fe III, Co II and Ni II. U-band work adds Ti II, Cr II and Co III.
+
+Each ion has five parameters (log optical depth, minimum and maximum velocity, e-folding length, excitation temperature). With global parameters (photosphere velocity and temperature, warping polynomial), twelve ions give roughly 60 to 70 parameters. NUTS handles that if gradients are clean.
+
+Blends near 4300 and 4800 A mix three or more ions, so iron-group parameters will trade off. The posterior will show this; it is also where sampling will be hardest.
+
+## Model structure
+
+Each piece is a pure function JAX can compile. Tutorial 1 explains each in detail.
+
+1. **Atomic data** (`opacity.py`). Load once before fitting. Store wavelengths, log gf and lower-level energies as arrays, padded to one shape per ion and masked. Sort by wavelength.
+2. **Optical depths** (`opacity.py`). One reference line per ion with a free log optical depth; other lines scaled by gf, wavelength and a Boltzmann factor at the excitation temperature. Exponential fall-off with speed. Hard velocity cutoffs replaced by sigmoid edges of set width; check results do not depend on the width.
+3. **Source function** (`geometry.py`, `blackbody.py`). Pure resonance scattering: diluted photospheric blackbody at the line's wavelength, W B(lam0), carried into our frame by the Doppler factor (I_lam lam^5 is invariant). SYN++'s angle integral with line overlap is still to come.
+4. **Formal integral** (`transfer.py`). Beams at midpoints of steps from 0 to v_phot and from v_phot to v_outer, as in SYN++. For each wavelength and beam, step through lines blue to red: I = I exp(-tau) + S (1 - exp(-tau)). `lax.scan` over lines, `vmap` over wavelengths and beams. Watch GPU memory with large line lists; drop weak lines or work in chunks.
+5. **Output and fitting** (`inference.py`, to come). Warping polynomial; Gaussian likelihood with observed errors; NumPyro priors; NUTS started near a quick SYNAPPS best fit; check R-hat and effective sample size over several chains.
+
+## Build order
+
+1. ~~Port the forward model for one ion (Si II).~~ Done, with placeholder atomic data.
+2. ~~**Check against SYN++** for the same settings (`validation/synpp/`).~~ Done. synjax now copies SYN++'s wavelength-to-speed mapping, beam grid and Doppler-shifted light, and matches SYN++ to 0.016 with the same line list (see Validation log).
+2b. **Relativistic mode**, as a switch (`doppler="synpp" | "relativistic"`), agreed with the user on 2026-11-23. Exact Doppler mapping, intensity transform, aberration in the source function; settle light travel time from the literature (Jeffery's relativistic Sobolev work; TARDIS full-relativity mode). The user checks the derivation before it is built. Test that it tends to SYN++ mode as v/c -> 0. Then make it the default for science, keep SYN++ mode for comparison with SYNAPPS, and measure the velocity offset between modes.
+2c. SYN++'s full source function (angle integral, line overlap): worth 0.008 for Si II; build with several ions, where it should matter more.
+3. Load real atomic data, matching the SYN++ line list and `refs.dat` reference lines.
+4. Add all ions (padded arrays) and the warping polynomial. Check again against SYN++ for an SN 2011fe parameter set from the literature.
+5. ~~Gradient checks for every parameter~~ (done 2026-11-23). Test that results do not depend on the sigmoid edge width: against SYN++, tau-edge width 50 / 200 / 400 km/s gives 0.013 / 0.016 / 0.028; narrower edges may make v_min and v_max gradients lumpy at the present beam spacing (about 180 km/s).
+6. Time on GPU against SYN++ on CPU.
+7. NumPyro model; fit one SN 2011fe spectrum; compare the posterior with published SYNAPPS fits.
+8. Time series: several epochs per object, with some parameters shared.
+9. Host galaxy and dust, with priors from SIREN and LSST photometry (see `docs/IDEAS.md`).
+
+Each step comes with its tutorial notebook (see `CLAUDE.md`).
+
+## Risks
+
+- Non-smooth parts (velocity cutoffs, switching ions on or off). Choosing which ions to include is a model-comparison question, not a parameter.
+- Several peaks in the posterior from blended features.
+- GPU memory with large line lists.
+- Small numerical differences from SYN++ that need tracking down.
+- A smooth host-galaxy continuum may trade off against the warping polynomial; priors on both need care.
+
+## Known quirks
+
+- `T_phot` has a small gradient in the normalised spectrum. The photosphere's light and the lines' glow reach us with different Doppler factors, so they sample the blackbody's slope differently. SYN++ behaves the same way. It grows once the warping polynomial is added and the data are not normalised.
+- SYN++ reference lines come from `refs.dat` (Si II 6347.11, the same line as synjax), but its line files (`lines/line.kurucz.*.fits`) give vacuum wavelengths (6348.86) while `refs.dat` gives air. SYN++ scales every line from the `refs.dat` values, so its 6348.86 line has 1.014 times the reference depth.
+- Before 2026-11-23 synjax differed from SYN++ in three ways that biased fitted speeds by several hundred km/s: the other first-order wavelength-to-speed mapping, a 200 km/s sigmoid at the photosphere's edge, and no Doppler shift of the light. All three now follow SYN++. See "Differences from SYN++".
+- SYN++ control files need `setups:` as a list (`- a0: ...`), not a `setup:` block.
+
+## Differences from SYN++
+
+Every deliberate change from SYN++, for the documentation and the methods section of any paper. Keep this list complete.
+
+| What | SYN++ | synjax | Why | Effect (Si II test) |
+| --- | --- | --- | --- | --- |
+| Velocity edges of each ion (v_min, v_max) | hard cutoffs | sigmoid edges, width 200 km/s | hard cutoffs give no gradient | part of the 0.016 gap; 0.013 at 50 km/s, 0.028 at 400 km/s |
+| Gas hidden behind the photosphere | hard cutoff in z | sigmoid edge in z, width 200 km/s | gradients | < 0.001 |
+| Optical depth with speed | on a 0.3 kkm/s opacity grid, interpolated | exact at each resonance point | no grid needed | small |
+| Source function | angle integral at each point, with Doppler-shifted photosphere and dimming by bluer lines | W B(lam0), Doppler shifted into our frame | cost; planned (build order 2c) | 0.008 of the 0.016 gap |
+
+Matches SYN++: reference lines from `refs.dat`, Boltzmann scaling of line strengths, wavelength-to-speed mapping z = c (lam0/lam_obs - 1), beam grid tied to v_phot, Doppler-shifted photosphere light, (lam0/lam_obs)^5 factor on line emission (SYN++'s ^3 in B_nu), continuum normalisation.
+
+Planned improvement: exact relativistic Doppler shifts as an option (build order 2b).
+
+## Validation log
+
+Record each comparison with SYN++ here: date, ES version, settings, largest difference, notes.
+
+| Date | Test | Max difference | Notes |
+| --- | --- | --- | --- |
+| 2026-11-23 | Si II, `si2_test.yaml`, synjax placeholder lines | 0.18 at 4880 A | SYN++ (ES, local build on MacBook) Si II 6355 minimum 0.475 at 6135 A; synjax 0.476 at 6130 A. Gaps come from the placeholder line list: Si II 5041/5056 missing (the 4880 A feature), 3856 about twice too strong, 5958/5979 about 1.6 times too strong. `comparison.png`. |
+| 2026-11-23 | Same, synjax run on SYN++'s own Si II list (`compare_synpp_linelist.py`, 98 lines) | 0.064 at 6060 A, rms 0.014 | All features match in place and shape. Left over: synjax absorbs a little more on the blue side of each trough. Not grids: SYN++ moves < 0.01 on much finer grids (bin_width 0.05, v_size 400, mu_size 40, p_size 300); synjax is unchanged from 200 to 800 beams; sigmoid width 200 to 20 km/s cuts it only to 0.061. `comparison_linelist.png`. |
+| 2026-11-23 | Cause of the 0.064 (`decompose_synpp.py`, using `synpp_port.py`, a NumPy port of SYN++ that matches it to 4e-5) | see notes | Adding SYN++'s features to synjax one at a time, max (rms) difference: synjax 0.064 (0.014); sharp photosphere limb 0.054 (0.011); + SYN++ wavelength-to-speed mapping 0.024 (0.006); + Doppler-shifted photosphere light and nu^3 factor on line emission 0.012 (0.002); + angle-integrated source function 0.008 (0.002); + line overlap 0. Fitting synjax to SYN++ biases v_phot by -714 km/s and v_min by -372 km/s. A scratch prototype with the first three fixes cuts this to +99 and -2 km/s. `decomposition.png`. |
+| 2026-11-23 | After adopting SYN++'s mapping, beam grid and Doppler-shifted light (`compare_synpp_linelist.py`, `fit_bias.py`) | 0.016 at 3730 A, rms 0.004 | As predicted by the port (0.012 for the same physics; the rest is synjax's soft tau edges). Fit biases: v_phot +99 km/s, v_min -2, v_e -85, log_tau +0.056, t_exc +38 K. Placeholder-line run (`compare_synpp.py`): Si II minimum 0.480 at 6140 A against SYN++ 0.475 at 6135 A; max difference still 0.18 from the missing lines. |

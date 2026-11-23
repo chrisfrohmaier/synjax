@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "synjax"
+version = "0.0.1"
+description = "A differentiable SYN++ supernova spectrum model in JAX"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["jax>=0.4.30", "numpy"]
+
+[project.optional-dependencies]
+dev = ["pytest", "matplotlib", "jupyter", "nbformat", "astropy"]
+inference = ["numpyro"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
