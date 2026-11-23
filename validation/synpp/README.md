@@ -7,16 +7,18 @@ This checks synjax against SYN++ for one ion before anything else is built on it
 ```bash
 syn++ si2_test.yaml > si2.dat
 syn++ si2_continuum.yaml > si2_cont.dat
-python compare_synpp.py            # synjax with SYN++'s atomic data (load_ion)
+syn++ fe2_test.yaml > fe2.dat              # Fe II: same settings, ion 2601
+syn++ fe2_continuum.yaml > fe2_cont.dat
+python compare_synpp.py [si2|fe2]  # synjax with SYN++'s atomic data, binned
 python decompose_synpp.py          # split the difference into its causes
-python fit_bias.py                 # how far fitted parameters move
+python fit_bias.py [si2|fe2]       # how far fitted parameters move
 ```
 
 `synpp_port.py` is a NumPy port of SYN++ that matches it to 4e-5, with switches to turn its features off. It is slow and has no gradients; use it to find where synjax and SYN++ part.
 
 Use the project venv (`../../.venv/bin/python`). The control files point at `~/local/share/es/`; change `line_dir` and `ref_file` on another machine.
 
-The script divides the SYN++ spectrum by its continuum, runs synjax at the same wavelengths, prints the largest difference and the Si II minimum and peak for each, and saves `comparison.png`.
+The script divides the SYN++ spectrum by its continuum, runs synjax at the same wavelengths, prints the largest difference and the deepest absorption and peak for each, and saves `comparison_<test>.png`.
 
 ## Settings
 

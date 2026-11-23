@@ -13,8 +13,10 @@ from .opacity import Ion, make_ion, SI2_PLACEHOLDER, relative_strength, line_tau
 from .transfer import beam_grid, photosphere_light, trace_beam, spectrum  # noqa: E402
 from .inference import sse_loss                      # noqa: E402
 from .atomic import load_ion, read_lines, read_refs, line_window  # noqa: E402
+from .binning import Bins, make_bins, binned_taus  # noqa: E402
 
 __all__ = ["C", "K_EV", "planck", "shifted_planck", "doppler_factor", "resonance_point",
            "dilution", "Ion", "make_ion", "SI2_PLACEHOLDER", "relative_strength", "line_taus",
            "tau_profile", "beam_grid", "photosphere_light", "trace_beam", "spectrum", "sse_loss",
-           "load_ion", "read_lines", "read_refs", "line_window"]
+           "load_ion", "read_lines", "read_refs", "line_window", "Bins", "make_bins",
+           "binned_taus"]

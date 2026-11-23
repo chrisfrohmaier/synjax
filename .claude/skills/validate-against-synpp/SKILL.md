@@ -21,13 +21,16 @@ SYN++ is the reference. synjax should match it closely for the same settings, ap
    cd validation/synpp
    ~/local/bin/syn++ si2_test.yaml > si2.dat
    ~/local/bin/syn++ si2_continuum.yaml > si2_cont.dat
+   ~/local/bin/syn++ fe2_test.yaml > fe2.dat            # Fe II, 1.2 s
+   ~/local/bin/syn++ fe2_continuum.yaml > fe2_cont.dat
    ```
    Output columns: wavelength, flux, error.
 3. **Compare** (from `validation/synpp/`, with `MPLBACKEND=Agg` when not interactive):
-   - `../../.venv/bin/python compare_synpp.py [min_strength]`: synjax with SYN++'s atomic data through `synjax.atomic.load_ion`. **This is the main test.** Last result: max 0.016, rms 0.004.
-   - `../../.venv/bin/python fit_bias.py`: fits synjax to the SYN++ spectrum and prints how far each parameter moves. Speeds matter most; last result v_phot +99 km/s, v_min -2 km/s.
+   - `../../.venv/bin/python compare_synpp.py [si2|fe2] [min_strength]`: synjax with SYN++'s atomic data, binned. **This is the main test.** Last results: Si II max 0.016 (rms 0.004); Fe II max 0.041 (rms 0.011), mostly SYN++'s line overlap in the source function.
+   - `../../.venv/bin/python fit_bias.py [si2|fe2]`: fits synjax to the SYN++ spectrum and prints how far each parameter moves. Speeds matter most; last results Si II v_phot +97, v_min -2 km/s; Fe II v_phot -139, v_min -201 km/s (Fe II takes about 3 minutes on CPU).
 4. **Explain any difference** before changing code. Check in this order:
    - atomic data: rerun with `min_strength` 1e-6 to rule out the load-time cut; check the same ion code and window (`line_window`). The FITS files give vacuum wavelengths and `refs.dat` gives air; both codes use them as they stand;
+   - binning: compare `position="centre"` and `"weighted"`, and `bin_width=None` (one bin per line);
    - physics: run `decompose_synpp.py`. It uses `synpp_port.py`, a NumPy port of SYN++ that matches it to 4e-5, and switches SYN++'s features off one at a time. To test a new idea, add a switch to the port first, check the port still matches SYN++ with defaults, then compare;
    - soft-edge width (try 50 and 400 km/s; the gap should shrink as width falls);
    - grid resolution (`n_inner`, `n_outer` against SYN++ `p_size`, `bin_width`, `v_size`, `mu_size`). Check SYN++ itself is converged by rerunning it on finer grids.

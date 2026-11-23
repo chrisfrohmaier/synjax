@@ -41,7 +41,7 @@ for name, kw in steps:
     print(f"{name:45s} {np.abs(d).max():7.4f} {np.sqrt(np.mean(d**2)):7.4f}")
     ax.plot(w, d, label=name)
 d = jx - syn
-print(f"{'synjax library (soft tau edges, 200 km/s)':45s} {np.abs(d).max():7.4f} {np.sqrt(np.mean(d**2)):7.4f}")
+print(f"{'synjax library (binned; soft edges 200 km/s)':45s} {np.abs(d).max():7.4f} {np.sqrt(np.mean(d**2)):7.4f}")
 ax.plot(w, d, "k:", label="synjax library")
 ax.axhline(0, color="grey", lw=0.5)
 ax.set_xlabel("Wavelength (A)"); ax.set_ylabel("model - SYN++")

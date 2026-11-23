@@ -13,11 +13,11 @@ The long-term aim is to fit the tens of thousands of thermonuclear supernova spe
 
 ## Status
 
-Early prototype. One ion at a time, with SYN++'s own atomic data; no fitting yet. Checked against SYN++ for Si II: the spectra agree to 0.016 in normalised flux (rms 0.004), and fits recover v_phot to within 100 km/s. Deliberate differences from SYN++ are listed in `docs/PLAN.md`. Next: sum lines into wavelength bins so the iron-group ions become affordable, then several ions at once.
+Early prototype. One ion at a time, with SYN++'s own atomic data, lines summed into wavelength bins as in SYN++; no fitting yet. Checked against SYN++: Si II agrees to 0.016 in normalised flux (rms 0.004) and fits recover v_phot to within 100 km/s; Fe II agrees to 0.04, with fits biased by 100 to 200 km/s because synjax lacks SYN++'s fuller source function. Deliberate differences from SYN++ are listed in `docs/PLAN.md`. Next: that source function, then several ions at once.
 
 | Works | Not yet |
 | --- | --- |
-| Single-ion Si II spectrum with a correct P Cygni profile | Iron-group ions (need line binning) |
+| One ion at a time, any ion in SYN++'s line lists (Fe II: 0.6 s per spectrum on CPU) | SYN++'s fuller source function (needed for Fe-group ions) |
 | `jit`, `vmap`, `lax.scan` throughout; ~20 ms per 800-point spectrum on CPU | Several ions at once |
 | Exact gradients, checked against finite differences | Warping polynomial, host galaxy, dust |
 | Tests and a tutorial notebook | NumPyro model and NUTS fits |
@@ -27,7 +27,7 @@ Early prototype. One ion at a time, with SYN++'s own atomic data; no fitting yet
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev,inference]"
-.venv/bin/pytest                # 19 tests, about 15 s
+.venv/bin/pytest                # 26 tests, about 15 s
 ```
 
 For GPU, install the CUDA build of JAX first (see the JAX install guide).
@@ -56,6 +56,7 @@ src/synjax/          the library; one module per tutorial section
   geometry.py        Doppler factor, resonance points, dilution factor
   opacity.py         Sobolev optical depths, the Ion data type
   atomic.py          reading SYN++'s line lists and reference lines
+  binning.py         summing lines into wavelength bins; windows
   transfer.py        beam grid, formal integral and flux
   inference.py       loss (fitting to come)
 notebooks/           tutorials that teach how each part works

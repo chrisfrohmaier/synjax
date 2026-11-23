@@ -12,7 +12,8 @@ The user is an astrophysicist who supervises a PhD student, Ed Charleton, whose 
 
 - `src/synjax/` holds a working single-ion (Si II) forward model with exact gradients. Tests pass.
 - **Atomic data** come from SYN++'s own files via `synjax.atomic.load_ion(ion, lam_min, lam_max)`, which returns an `Ion` (padded, masked arrays). `SI2_PLACEHOLDER` is for tests and tutorial 1 only; never use it for science.
-- Only light ions are affordable: synjax steps through every line, and Fe-group ions have ~10^5 lines. Summing lines into wavelength bins, as SYN++ does, comes next (build order step 4).
+- **Use bins for any ion with many lines**: `spectrum(params, lam, ion, bins=make_bins(ion))`. Without bins, every wavelength steps through every line, which is fine for tests and small ions but far too slow for Fe-group ions (~10^5 lines) and slow to differentiate.
+- **Fe-group ions are not yet science-ready**: synjax's simpler source function (S = W B) misses SYN++'s line overlap, which biases Fe II fits by 100 to 200 km/s (build order 2c).
 - **Matches SYN++ to 0.016** with the same Si II line list (2026-11-23; see the Validation log in `docs/PLAN.md`). SYN++ is installed at `~/local/bin/syn++`, data in `~/local/share/es/`. Rerun the comparison after any change to the model and record it in the log.
 - Next steps, in order, are in `docs/PLAN.md` under "Build order".
 
@@ -24,7 +25,7 @@ Run everything from the project venv in `.venv/` (git ignores it). Do not use th
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev,inference]"   # once
 .venv/bin/pytest
 ~/local/bin/syn++ validation/synpp/si2_test.yaml > validation/synpp/si2.dat   # SYN++ is installed on this machine
-.venv/bin/python validation/synpp/compare_synpp.py           # needs si2.dat and si2_cont.dat
+.venv/bin/python validation/synpp/compare_synpp.py [si2|fe2]  # needs <test>.dat and <test>_cont.dat
 .venv/bin/jupyter nbconvert --to notebook --execute notebooks/01_spectrum_from_scratch.ipynb --output /tmp/check.ipynb
 ```
 

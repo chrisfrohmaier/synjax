@@ -10,6 +10,7 @@ import jax.numpy as jnp
 from .blackbody import shifted_planck
 from .geometry import doppler_factor, resonance_point, dilution
 from .opacity import line_taus, tau_profile
+from .binning import binned_taus, window_start
 
 sig = jax.nn.sigmoid
 
@@ -67,18 +68,36 @@ def trace_beam(p_imp, inner, lam_obs, lam0, tau0, params, width=200.0):
     return I_final
 
 
-def spectrum(params, lam, ion, n_inner=60, n_outer=160, v_outer=40000.0, width=200.0):
+def spectrum(params, lam, ion, bins=None, n_inner=60, n_outer=160, v_outer=40000.0,
+             width=200.0):
     """Synthetic spectrum for one ion, normalised to the bare photosphere's continuum.
 
     params: dict with log_tau, t_exc, v_min, v_max, v_e, v_phot, t_phot.
     ion: an Ion (lines already sorted blue to red), from synjax.atomic.load_ion.
-    n_inner, n_outer, v_outer: beam grid (see beam_grid); v_outer must exceed v_max.
+    bins: Bins from synjax.binning.make_bins. With bins, line depths are summed into
+        bins and each wavelength scans only the bins that can reach it; needed for
+        ions with many lines, and much faster to differentiate. Without, every
+        wavelength scans every line.
+    n_inner, n_outer, v_outer: beam grid (see beam_grid); v_outer must exceed v_max,
+        and must not exceed the v_outer the bins were made for.
     """
     p, weight, inner = beam_grid(params["v_phot"], n_inner, n_outer, v_outer)
-    lam0, tau0 = ion.lam0, line_taus(params, ion)
+    if bins is None:
+        lam0, tau0 = ion.lam0, line_taus(params, ion)
+        nearby = lambda l: (lam0, tau0)
+    else:
+        if v_outer > bins.v_outer:
+            raise ValueError(f"bins were sized for v_outer = {bins.v_outer}, not {v_outer}")
+        lam0, tau0 = binned_taus(params, ion, bins)
+
+        def nearby(l):
+            start = window_start(bins, l)
+            cut = lambda a: jax.lax.dynamic_slice(a, (start,), (bins.window,))
+            return cut(lam0), cut(tau0)
 
     def one_wavelength(l):
-        beam = lambda pb, inn: trace_beam(pb, inn, l, lam0, tau0, params, width)
+        l0, t0 = nearby(l)
+        beam = lambda pb, inn: trace_beam(pb, inn, l, l0, t0, params, width)
         I = jax.vmap(beam)(p, inner)
         I_cont, _ = jax.vmap(lambda pb, inn: photosphere_light(pb, inn, l, params))(p, inner)
         return jnp.sum(I * weight) / jnp.sum(I_cont * weight)
