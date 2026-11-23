@@ -9,7 +9,7 @@ import jax.numpy as jnp
 
 from .blackbody import shifted_planck
 from .geometry import doppler_factor, resonance_point, dilution
-from .opacity import line_taus, tau_profile, SI2_REF
+from .opacity import line_taus, tau_profile
 
 sig = jax.nn.sigmoid
 
@@ -67,19 +67,15 @@ def trace_beam(p_imp, inner, lam_obs, lam0, tau0, params, width=200.0):
     return I_final
 
 
-def spectrum(params, lam, lines, ref=SI2_REF, n_inner=60, n_outer=160, v_outer=40000.0,
-             width=200.0):
+def spectrum(params, lam, ion, n_inner=60, n_outer=160, v_outer=40000.0, width=200.0):
     """Synthetic spectrum for one ion, normalised to the bare photosphere's continuum.
 
     params: dict with log_tau, t_exc, v_min, v_max, v_e, v_phot, t_phot.
+    ion: an Ion (lines already sorted blue to red), from synjax.atomic.load_ion.
     n_inner, n_outer, v_outer: beam grid (see beam_grid); v_outer must exceed v_max.
     """
     p, weight, inner = beam_grid(params["v_phot"], n_inner, n_outer, v_outer)
-
-    lam0 = lines[:, 0]
-    tau0 = line_taus(params, lines, ref)
-    order = jnp.argsort(lam0)
-    lam0, tau0 = lam0[order], tau0[order]
+    lam0, tau0 = ion.lam0, line_taus(params, ion)
 
     def one_wavelength(l):
         beam = lambda pb, inn: trace_beam(pb, inn, l, lam0, tau0, params, width)

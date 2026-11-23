@@ -2,7 +2,7 @@
 import jax
 import jax.numpy as jnp
 
-from synjax import SI2, C, beam_grid, doppler_factor, planck, resonance_point, shifted_planck, spectrum
+from synjax import SI2_PLACEHOLDER as SI2, C, beam_grid, doppler_factor, planck, resonance_point, shifted_planck, spectrum
 
 
 def test_p_cygni_shape(params, lam):

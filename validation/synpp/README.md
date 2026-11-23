@@ -7,8 +7,7 @@ This checks synjax against SYN++ for one ion before anything else is built on it
 ```bash
 syn++ si2_test.yaml > si2.dat
 syn++ si2_continuum.yaml > si2_cont.dat
-python compare_synpp.py            # synjax placeholder lines
-python compare_synpp_linelist.py   # synjax on SYN++'s own Si II list (needs astropy)
+python compare_synpp.py            # synjax with SYN++'s atomic data (load_ion)
 python decompose_synpp.py          # split the difference into its causes
 python fit_bias.py                 # how far fitted parameters move
 ```
@@ -25,8 +24,8 @@ log tau = 0.5, excitation temperature 10,000 K, v_min = 11,000 km/s, v_max = 30,
 
 ## Expect differences from
 
-- **Atomic data.** synjax uses placeholder Si II values (`src/synjax/opacity.py`). SYN++ uses its own line list. Fix this first if the line ratios disagree.
-- **Reference line.** SYN++ takes each ion's reference line from `refs.dat` (Si II 6347.11, air). Its line files give vacuum wavelengths, so the matching line sits at 6348.86 with 1.014 times the reference depth.
+- **Atomic data.** Both codes read SYN++'s line list and `refs.dat`. synjax drops lines weaker than `min_strength` at load time; try `python compare_synpp.py 1e-6` to rule this out.
+- **Reference line.** Both codes take each ion's reference line from `refs.dat` (Si II 6347.11, air). The line files give vacuum wavelengths, so the matching line sits at 6348.86 with 1.014 times the reference depth.
 - **Soft edges.** synjax smooths v_min and v_max over 200 km/s; SYN++ cuts sharply.
 - **Grids.** SYN++ `p_size` and `bin_width` against synjax `n_inner` and `n_outer`. Raise both if the difference looks like noise.
 

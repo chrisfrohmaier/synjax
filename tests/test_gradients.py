@@ -2,7 +2,7 @@
 import jax
 import pytest
 
-from synjax import SI2, spectrum, sse_loss
+from synjax import SI2_PLACEHOLDER as SI2, spectrum, sse_loss
 
 # Central-difference steps, small next to each parameter's scale.
 STEPS = {"log_tau": 1e-4, "t_exc": 1.0, "v_min": 1.0, "v_max": 1.0,

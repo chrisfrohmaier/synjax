@@ -13,11 +13,11 @@ The long-term aim is to fit the tens of thousands of thermonuclear supernova spe
 
 ## Status
 
-Early prototype. One ion (Si II), placeholder atomic data, no fitting yet. Checked against SYN++: with SYN++'s own Si II line list the spectra agree to 0.016 in normalised flux (rms 0.004), and fits recover v_phot to within 100 km/s. Deliberate differences from SYN++ are listed in `docs/PLAN.md`. Next: load real atomic data.
+Early prototype. One ion at a time, with SYN++'s own atomic data; no fitting yet. Checked against SYN++ for Si II: the spectra agree to 0.016 in normalised flux (rms 0.004), and fits recover v_phot to within 100 km/s. Deliberate differences from SYN++ are listed in `docs/PLAN.md`. Next: sum lines into wavelength bins so the iron-group ions become affordable, then several ions at once.
 
 | Works | Not yet |
 | --- | --- |
-| Single-ion Si II spectrum with a correct P Cygni profile | Real atomic data (Kurucz/NIST) |
+| Single-ion Si II spectrum with a correct P Cygni profile | Iron-group ions (need line binning) |
 | `jit`, `vmap`, `lax.scan` throughout; ~20 ms per 800-point spectrum on CPU | Several ions at once |
 | Exact gradients, checked against finite differences | Warping polynomial, host galaxy, dust |
 | Tests and a tutorial notebook | NumPyro model and NUTS fits |
@@ -27,7 +27,7 @@ Early prototype. One ion (Si II), placeholder atomic data, no fitting yet. Check
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev,inference]"
-.venv/bin/pytest                # 14 tests, about 15 s
+.venv/bin/pytest                # 19 tests, about 15 s
 ```
 
 For GPU, install the CUDA build of JAX first (see the JAX install guide).
@@ -41,7 +41,8 @@ import synjax
 params = dict(log_tau=0.5, t_exc=10000., v_min=11000., v_max=30000.,
               v_e=2000., v_phot=11000., t_phot=12000.)
 lam = jnp.linspace(3500, 7500, 800)
-flux = synjax.spectrum(params, lam, synjax.SI2)   # normalised to the continuum
+si2 = synjax.load_ion(1401, 3500.0, 7500.0)       # Si II from SYN++'s line list
+flux = synjax.spectrum(params, lam, si2)          # normalised to the continuum
 ```
 
 Units: speeds in km/s, wavelengths in angstroms, temperatures in kelvin. SYN++ control files use 1000 km/s and 1000 K.
@@ -53,7 +54,8 @@ src/synjax/          the library; one module per tutorial section
   constants.py       units and constants
   blackbody.py       Planck function, Doppler-shifted light
   geometry.py        Doppler factor, resonance points, dilution factor
-  opacity.py         Sobolev optical depths, atomic data
+  opacity.py         Sobolev optical depths, the Ion data type
+  atomic.py          reading SYN++'s line lists and reference lines
   transfer.py        beam grid, formal integral and flux
   inference.py       loss (fitting to come)
 notebooks/           tutorials that teach how each part works

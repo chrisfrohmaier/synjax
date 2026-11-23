@@ -8,10 +8,10 @@ version = "0.0.1"
 description = "A differentiable SYN++ supernova spectrum model in JAX"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["jax>=0.4.30", "numpy"]
+dependencies = ["jax>=0.4.30", "numpy", "astropy"]
 
 [project.optional-dependencies]
-dev = ["pytest", "matplotlib", "jupyter", "nbformat", "astropy"]
+dev = ["pytest", "matplotlib", "jupyter", "nbformat", "scipy"]
 inference = ["numpyro"]
 
 [tool.setuptools.packages.find]

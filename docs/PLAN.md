@@ -27,7 +27,7 @@ Blends near 4300 and 4800 A mix three or more ions, so iron-group parameters wil
 
 Each piece is a pure function JAX can compile. Tutorial 1 explains each in detail.
 
-1. **Atomic data** (`opacity.py`). Load once before fitting. Store wavelengths, log gf and lower-level energies as arrays, padded to one shape per ion and masked. Sort by wavelength.
+1. **Atomic data** (`atomic.py`, `opacity.py`). `load_ion` reads SYN++'s Kurucz line list and `refs.dat` once before fitting, keeps lines in SYN++'s wavelength window whose strength relative to the reference line reaches `min_strength` (default 1e-4) somewhere in 5,000 to 25,000 K, and returns an `Ion`: wavelengths, log gf and lower-level energies, sorted, padded and masked.
 2. **Optical depths** (`opacity.py`). One reference line per ion with a free log optical depth; other lines scaled by gf, wavelength and a Boltzmann factor at the excitation temperature. Exponential fall-off with speed. Hard velocity cutoffs replaced by sigmoid edges of set width; check results do not depend on the width.
 3. **Source function** (`geometry.py`, `blackbody.py`). Pure resonance scattering: diluted photospheric blackbody at the line's wavelength, W B(lam0), carried into our frame by the Doppler factor (I_lam lam^5 is invariant). SYN++'s angle integral with line overlap is still to come.
 4. **Formal integral** (`transfer.py`). Beams at midpoints of steps from 0 to v_phot and from v_phot to v_outer, as in SYN++. For each wavelength and beam, step through lines blue to red: I = I exp(-tau) + S (1 - exp(-tau)). `lax.scan` over lines, `vmap` over wavelengths and beams. Watch GPU memory with large line lists; drop weak lines or work in chunks.
@@ -35,12 +35,12 @@ Each piece is a pure function JAX can compile. Tutorial 1 explains each in detai
 
 ## Build order
 
-1. ~~Port the forward model for one ion (Si II).~~ Done, with placeholder atomic data.
+1. ~~Port the forward model for one ion (Si II).~~ Done.
 2. ~~**Check against SYN++** for the same settings (`validation/synpp/`).~~ Done. synjax now copies SYN++'s wavelength-to-speed mapping, beam grid and Doppler-shifted light, and matches SYN++ to 0.016 with the same line list (see Validation log).
 2b. **Relativistic mode**, as a switch (`doppler="synpp" | "relativistic"`), agreed with the user on 2026-11-23. Exact Doppler mapping, intensity transform, aberration in the source function; settle light travel time from the literature (Jeffery's relativistic Sobolev work; TARDIS full-relativity mode). The user checks the derivation before it is built. Test that it tends to SYN++ mode as v/c -> 0. Then make it the default for science, keep SYN++ mode for comparison with SYNAPPS, and measure the velocity offset between modes.
 2c. SYN++'s full source function (angle integral, line overlap): worth 0.008 for Si II; build with several ions, where it should matter more.
-3. Load real atomic data, matching the SYN++ line list and `refs.dat` reference lines.
-4. Add all ions (padded arrays) and the warping polynomial. Check again against SYN++ for an SN 2011fe parameter set from the literature.
+3. ~~Load real atomic data, matching the SYN++ line list and `refs.dat` reference lines.~~ Done 2026-11-23 (`synjax.atomic`, tutorial 2). Light ions only for now: lines kept at the default cut for 3500 to 7500 A are Si II 286, S II 369, Ca II 132, but Fe II 121,816, Fe III 42,533, Co II 157,280.
+4. **Line binning**, as SYN++ does: sum line strengths into log-wavelength bins (SYN++: 0.3 kkm/s, about 1200 bins for 3500 to 7500 A) on every run with `jax.ops.segment_sum`, and step through bins, so cost no longer grows with the number of lines. Keep one strength per ion per bin, so each ion keeps its own velocity profile exactly. Only scan the bins that can reach each wavelength. Then add all ions and the warping polynomial. Check again against SYN++ for an SN 2011fe parameter set from the literature.
 5. ~~Gradient checks for every parameter~~ (done 2026-11-23). Test that results do not depend on the sigmoid edge width: against SYN++, tau-edge width 50 / 200 / 400 km/s gives 0.013 / 0.016 / 0.028; narrower edges may make v_min and v_max gradients lumpy at the present beam spacing (about 180 km/s).
 6. Time on GPU against SYN++ on CPU.
 7. NumPyro model; fit one SN 2011fe spectrum; compare the posterior with published SYNAPPS fits.
@@ -53,7 +53,7 @@ Each step comes with its tutorial notebook (see `CLAUDE.md`).
 
 - Non-smooth parts (velocity cutoffs, switching ions on or off). Choosing which ions to include is a model-comparison question, not a parameter.
 - Several peaks in the posterior from blended features.
-- GPU memory with large line lists.
+- GPU memory and run time with large line lists (Fe II, Co II: over 10^5 lines each). Line binning (build order 4) is the planned answer.
 - Small numerical differences from SYN++ that need tracking down.
 - A smooth host-galaxy continuum may trade off against the warping polynomial; priors on both need care.
 
@@ -73,6 +73,8 @@ Every deliberate change from SYN++, for the documentation and the methods sectio
 | Velocity edges of each ion (v_min, v_max) | hard cutoffs | sigmoid edges, width 200 km/s | hard cutoffs give no gradient | part of the 0.016 gap; 0.013 at 50 km/s, 0.028 at 400 km/s |
 | Gas hidden behind the photosphere | hard cutoff in z | sigmoid edge in z, width 200 km/s | gradients | < 0.001 |
 | Optical depth with speed | on a 0.3 kkm/s opacity grid, interpolated | exact at each resonance point | no grid needed | small |
+| Lines kept | every line in the window; per run, bins below `log_tau_min` dropped | lines below `min_strength` (relative to the reference line, over 5 to 25 kK) dropped once at load | fixed array shapes | none measurable for Si II (cuts from 1e-6 to 1e-3 give the same 0.0155) |
+| Line positions | lines summed into 0.3 kkm/s bins, each at its bin centre | each line at its own wavelength | no grid needed | small; part of the 0.016 |
 | Source function | angle integral at each point, with Doppler-shifted photosphere and dimming by bluer lines | W B(lam0), Doppler shifted into our frame | cost; planned (build order 2c) | 0.008 of the 0.016 gap |
 
 Matches SYN++: reference lines from `refs.dat`, Boltzmann scaling of line strengths, wavelength-to-speed mapping z = c (lam0/lam_obs - 1), beam grid tied to v_phot, Doppler-shifted photosphere light, (lam0/lam_obs)^5 factor on line emission (SYN++'s ^3 in B_nu), continuum normalisation.
@@ -89,3 +91,4 @@ Record each comparison with SYN++ here: date, ES version, settings, largest diff
 | 2026-11-23 | Same, synjax run on SYN++'s own Si II list (`compare_synpp_linelist.py`, 98 lines) | 0.064 at 6060 A, rms 0.014 | All features match in place and shape. Left over: synjax absorbs a little more on the blue side of each trough. Not grids: SYN++ moves < 0.01 on much finer grids (bin_width 0.05, v_size 400, mu_size 40, p_size 300); synjax is unchanged from 200 to 800 beams; sigmoid width 200 to 20 km/s cuts it only to 0.061. `comparison_linelist.png`. |
 | 2026-11-23 | Cause of the 0.064 (`decompose_synpp.py`, using `synpp_port.py`, a NumPy port of SYN++ that matches it to 4e-5) | see notes | Adding SYN++'s features to synjax one at a time, max (rms) difference: synjax 0.064 (0.014); sharp photosphere limb 0.054 (0.011); + SYN++ wavelength-to-speed mapping 0.024 (0.006); + Doppler-shifted photosphere light and nu^3 factor on line emission 0.012 (0.002); + angle-integrated source function 0.008 (0.002); + line overlap 0. Fitting synjax to SYN++ biases v_phot by -714 km/s and v_min by -372 km/s. A scratch prototype with the first three fixes cuts this to +99 and -2 km/s. `decomposition.png`. |
 | 2026-11-23 | After adopting SYN++'s mapping, beam grid and Doppler-shifted light (`compare_synpp_linelist.py`, `fit_bias.py`) | 0.016 at 3730 A, rms 0.004 | As predicted by the port (0.012 for the same physics; the rest is synjax's soft tau edges). Fit biases: v_phot +99 km/s, v_min -2, v_e -85, log_tau +0.056, t_exc +38 K. Placeholder-line run (`compare_synpp.py`): Si II minimum 0.480 at 6140 A against SYN++ 0.475 at 6135 A; max difference still 0.18 from the missing lines. |
+| 2026-11-23 | Si II with synjax's own loader (`load_ion(1401, ...)`, `compare_synpp.py`; `fit_bias.py`) | 0.0155 at 3730 A, rms 0.0036 | Same as with the hand-built line list. Unchanged for min_strength 1e-3, 1e-4, 1e-6 (192, 286, 333 lines). Fit biases: v_phot +97 km/s, v_min -2, v_e -84, log_tau +0.055, t_exc +39 K. log_tau now needs no correction: the reference line comes from refs.dat, as in SYN++. |

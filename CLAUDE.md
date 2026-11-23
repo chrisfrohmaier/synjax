@@ -11,7 +11,8 @@ The user is an astrophysicist who supervises a PhD student, Ed Charleton, whose 
 ## Current state
 
 - `src/synjax/` holds a working single-ion (Si II) forward model with exact gradients. Tests pass.
-- **Atomic data are placeholders** (`opacity.py`). Do not treat any output as science until real data are loaded.
+- **Atomic data** come from SYN++'s own files via `synjax.atomic.load_ion(ion, lam_min, lam_max)`, which returns an `Ion` (padded, masked arrays). `SI2_PLACEHOLDER` is for tests and tutorial 1 only; never use it for science.
+- Only light ions are affordable: synjax steps through every line, and Fe-group ions have ~10^5 lines. Summing lines into wavelength bins, as SYN++ does, comes next (build order step 4).
 - **Matches SYN++ to 0.016** with the same Si II line list (2026-11-23; see the Validation log in `docs/PLAN.md`). SYN++ is installed at `~/local/bin/syn++`, data in `~/local/share/es/`. Rerun the comparison after any change to the model and record it in the log.
 - Next steps, in order, are in `docs/PLAN.md` under "Build order".
 
@@ -24,7 +25,6 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev,inference]"   # once
 .venv/bin/pytest
 ~/local/bin/syn++ validation/synpp/si2_test.yaml > validation/synpp/si2.dat   # SYN++ is installed on this machine
 .venv/bin/python validation/synpp/compare_synpp.py           # needs si2.dat and si2_cont.dat
-.venv/bin/python validation/synpp/compare_synpp_linelist.py  # synjax on SYN++'s own line list
 .venv/bin/jupyter nbconvert --to notebook --execute notebooks/01_spectrum_from_scratch.ipynb --output /tmp/check.ipynb
 ```
 
@@ -34,6 +34,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev,inference]"   # once
 - **Double precision.** `jax_enable_x64` is set in `synjax/__init__.py`. Keep it.
 - **Units.** km/s, angstroms, kelvin, eV. Convert at the boundary when reading or writing SYN++ files (1000 km/s, 1000 K).
 - **Smoothness.** Never add a hard cutoff or step into the model. Use sigmoid edges with an explicit width, as in `tau_profile`. Guard square roots and divisions so gradients stay finite (see `dilution`).
+- **Lines** are passed as an `Ion` (a NamedTuple pytree: `lam0, log_gf, e_low, mask, ref`), sorted blue to red. Multiply anything per line by `mask` so padding adds nothing, and pad with finite, harmless values.
 - **Parameters** are passed as a dict: `log_tau, t_exc, v_min, v_max, v_e, v_phot, t_phot`. Fit log optical depth, not optical depth.
 - **Tests.** Every new physics function gets a test. Every new parameter gets a gradient-versus-finite-difference check in `tests/test_gradients.py`.
 - `T_phot` has only a small gradient in the normalised spectrum: it enters only through the different Doppler shifts of the photosphere's light and the lines' glow, as in SYN++. Do not "fix" this; it grows once the warping polynomial is added.

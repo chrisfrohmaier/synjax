@@ -8,6 +8,6 @@ import jax.numpy as jnp
 from .transfer import spectrum
 
 
-def sse_loss(params, lam, lines, flux_obs, **kwargs):
+def sse_loss(params, lam, ion, flux_obs, **kwargs):
     """Sum of squared differences between model and observed flux."""
-    return jnp.sum((spectrum(params, lam, lines, **kwargs) - flux_obs) ** 2)
+    return jnp.sum((spectrum(params, lam, ion, **kwargs) - flux_obs) ** 2)

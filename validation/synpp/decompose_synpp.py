@@ -16,12 +16,14 @@ import numpy as np
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 from synpp_port import run  # noqa: E402
+from synjax import relative_strength  # noqa: E402
 
-g = runpy.run_path(str(HERE / "compare_synpp_linelist.py"))
-w, syn, jx = g["w"], g["syn"], g["jx"]
-wl, gf, el = g["read_es_lines"](g["LINE_DIR"] / "line.kurucz.1401.fits")
-R = g["REF"]
-strength = wl * gf * np.exp(11.604506 * (R[2] - el) / 10.0) / R[0] / R[1]
+sys.argv = sys.argv[:1]
+g = runpy.run_path(str(HERE / "compare_synpp.py"))
+w, syn, jx, ion = g["w"], g["syn"], g["jx"], g["ion"]
+real = np.asarray(ion.mask) > 0
+wl = np.asarray(ion.lam0)[real]
+strength = np.asarray(relative_strength(ion, 10000.0))[real]
 o = np.argsort(wl)
 P = dict(log_tau=0.5, v_min=11., v_max=30., aux=2., v_phot=11., t_phot=12., v_ref=11.)
 

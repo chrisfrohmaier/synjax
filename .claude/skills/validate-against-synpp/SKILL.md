@@ -24,12 +24,10 @@ SYN++ is the reference. synjax should match it closely for the same settings, ap
    ```
    Output columns: wavelength, flux, error.
 3. **Compare** (from `validation/synpp/`, with `MPLBACKEND=Agg` when not interactive):
-   - `../../.venv/bin/python compare_synpp.py`: synjax with its own (placeholder) lines. Differences here are mostly atomic data.
-   - `../../.venv/bin/python compare_synpp_linelist.py`: synjax on SYN++'s own Si II line list. **This is the test of the physics.** Last result: max 0.016, rms 0.004.
+   - `../../.venv/bin/python compare_synpp.py [min_strength]`: synjax with SYN++'s atomic data through `synjax.atomic.load_ion`. **This is the main test.** Last result: max 0.016, rms 0.004.
    - `../../.venv/bin/python fit_bias.py`: fits synjax to the SYN++ spectrum and prints how far each parameter moves. Speeds matter most; last result v_phot +99 km/s, v_min -2 km/s.
 4. **Explain any difference** before changing code. Check in this order:
-   - atomic data (synjax lines against the SYN++ line list; the FITS files give vacuum wavelengths, `refs.dat` gives air);
-   - reference line (`refs.dat` against `SI2_REF`), which gives a constant factor in optical depth;
+   - atomic data: rerun with `min_strength` 1e-6 to rule out the load-time cut; check the same ion code and window (`line_window`). The FITS files give vacuum wavelengths and `refs.dat` gives air; both codes use them as they stand;
    - physics: run `decompose_synpp.py`. It uses `synpp_port.py`, a NumPy port of SYN++ that matches it to 4e-5, and switches SYN++'s features off one at a time. To test a new idea, add a switch to the port first, check the port still matches SYN++ with defaults, then compare;
    - soft-edge width (try 50 and 400 km/s; the gap should shrink as width falls);
    - grid resolution (`n_inner`, `n_outer` against SYN++ `p_size`, `bin_width`, `v_size`, `mu_size`). Check SYN++ itself is converged by rerunning it on finer grids.
@@ -37,4 +35,4 @@ SYN++ is the reference. synjax should match it closely for the same settings, ap
 
 ## Adding a test
 
-For a new ion or feature, copy the Si II config, change `ions`, the parameter lists and the reference line, extend `compare_synpp_linelist.py` (or add a script beside it) to read that ion's line file, and add a row to the validation log. If the port needs new physics (several ions, a warping polynomial), port it from the ES source and check the port against SYN++ before using it to diagnose synjax.
+For a new ion or feature, copy the Si II config, change `ions`, the parameter lists and the reference line, load it with `load_ion` in a copy of `compare_synpp.py`, and add a row to the validation log. If the port needs new physics (several ions, a warping polynomial), port it from the ES source and check the port against SYN++ before using it to diagnose synjax.
