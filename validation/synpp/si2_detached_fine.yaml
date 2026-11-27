@@ -1,0 +1,35 @@
+# si2_detached_fine.yaml : si2_detached.yaml on a fine radial grid (v_size 3000, 10 km/s), so SYN++'s v_min cut is sharp.
+# SYN++ units: velocities in 1000 km/s, temperatures in 1000 K.
+output:
+    min_wl: 3500.0
+    max_wl: 7500.0
+    wl_step: 5.0
+grid:
+    bin_width: 0.3
+    v_size: 3000
+    v_outer_max: 40.0
+opacity:
+    line_dir: /Users/chris/local/share/es/lines
+    ref_file: /Users/chris/local/share/es/refs.dat
+    form: exp
+    v_ref: 13.0          # equal to v_min, so the exponential starts at the same point as synjax
+    log_tau_min: -7.0
+source:
+    mu_size: 10
+spectrum:
+    p_size: 60
+    flatten: No
+setups:
+    -   a0: 1.0
+        a1: 0.0
+        a2: 0.0
+        v_phot: 11.0
+        v_outer: 40.0
+        t_phot: 12.0
+        ions:   [1401]
+        active: [Yes]
+        log_tau: [0.5]
+        v_min:  [13.0]
+        v_max:  [30.0]
+        aux:    [2.0]
+        temp:   [10.0]
