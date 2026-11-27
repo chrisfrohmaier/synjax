@@ -13,8 +13,9 @@ The user is an astrophysicist who supervises a PhD student, Ed Charleton, whose 
 - `src/synjax/` holds a working single-ion (Si II) forward model with exact gradients. Tests pass.
 - **Atomic data** come from SYN++'s own files via `synjax.atomic.load_ion(ion, lam_min, lam_max)`, which returns an `Ion` (padded, masked arrays). `SI2_PLACEHOLDER` is for tests and tutorial 1 only; never use it for science.
 - **Use bins for any ion with many lines**: `spectrum(params, lam, ion, bins=make_bins(ion))`. Without bins, every wavelength steps through every line, which is fine for tests and small ions but far too slow for Fe-group ions (~10^5 lines) and slow to differentiate.
-- **Fe-group ions are not yet science-ready**: synjax's simpler source function (S = W B) misses SYN++'s line overlap, which biases Fe II fits by 100 to 200 km/s (build order 2c).
-- **Matches SYN++ to 0.016** with the same Si II line list (2026-11-23; see the Validation log in `docs/PLAN.md`). SYN++ is installed at `~/local/bin/syn++`, data in `~/local/share/es/`. Rerun the comparison after any change to the model and record it in the log.
+- **SYN++'s source function** (light from every direction, with line overlap; `synjax.source`) is the default, `source="full"`. It costs about ten times more than `source="dilute"` (S = W B); Fe II takes about 5 s per spectrum on a laptop CPU.
+- **Biggest known bias: the 200 km/s soft velocity edges.** With v_min = v_phot they bias fitted v_min by -93 km/s (Si II) and -317 km/s (Fe II); 50 km/s edges cut Si II's to +2 (build order 5). Fe-group ions are not science-ready until this is settled.
+- **Matches SYN++ to 0.013 (Si II) and 0.022 (Fe II)** with SYN++'s line lists (2026-11-27; see the Validation log in `docs/PLAN.md`). SYN++ is installed at `~/local/bin/syn++`, data in `~/local/share/es/`. Rerun the comparison after any change to the model and record it in the log.
 - Next steps, in order, are in `docs/PLAN.md` under "Build order".
 
 ## Commands

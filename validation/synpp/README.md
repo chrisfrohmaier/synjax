@@ -28,7 +28,8 @@ log tau = 0.5, excitation temperature 10,000 K, v_min = 11,000 km/s, v_max = 30,
 
 - **Atomic data.** Both codes read SYN++'s line list and `refs.dat`. synjax drops lines weaker than `min_strength` at load time; try `python compare_synpp.py 1e-6` to rule this out.
 - **Reference line.** Both codes take each ion's reference line from `refs.dat` (Si II 6347.11, air). The line files give vacuum wavelengths, so the matching line sits at 6348.86 with 1.014 times the reference depth.
-- **Soft edges.** synjax smooths v_min and v_max over 200 km/s; SYN++ cuts sharply.
+- **Soft edges.** synjax smooths v_min and v_max over 200 km/s; SYN++ cuts sharply. Since SYN++'s source function went in (2026-11-27), this is the largest gap left.
+- **Source function.** synjax uses SYN++'s (light from every direction, with line overlap) by default; `spectrum(..., source="dilute")` gives the older S = W B, about 0.02 further from SYN++ for Fe II.
 - **Grids.** SYN++ `p_size` and `bin_width` against synjax `n_inner` and `n_outer`. Raise both if the difference looks like noise.
 
 ## Record results

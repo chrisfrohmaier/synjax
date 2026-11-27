@@ -13,21 +13,22 @@ The long-term aim is to fit the tens of thousands of thermonuclear supernova spe
 
 ## Status
 
-Early prototype. One ion at a time, with SYN++'s own atomic data, lines summed into wavelength bins as in SYN++; no fitting yet. Checked against SYN++: Si II agrees to 0.016 in normalised flux (rms 0.004) and fits recover v_phot to within 100 km/s; Fe II agrees to 0.04, with fits biased by 100 to 200 km/s because synjax lacks SYN++'s fuller source function. Deliberate differences from SYN++ are listed in `docs/PLAN.md`. Next: that source function, then several ions at once.
+Early prototype. One ion at a time, with SYN++'s own atomic data, lines summed into wavelength bins and SYN++'s source function (light from every direction, with line overlap); no fitting yet. Checked against SYN++: Si II agrees to 0.013 in normalised flux (rms 0.003), Fe II to 0.022 (rms 0.008); most of what is left comes from synjax's soft velocity edges. Deliberate differences from SYN++ are listed in `docs/PLAN.md`. Next: several ions at once.
 
 | Works | Not yet |
 | --- | --- |
-| One ion at a time, any ion in SYN++'s line lists (Fe II: 0.6 s per spectrum on CPU) | SYN++'s fuller source function (needed for Fe-group ions) |
-| `jit`, `vmap`, `lax.scan` throughout; ~20 ms per 800-point spectrum on CPU | Several ions at once |
-| Exact gradients, checked against finite differences | Warping polynomial, host galaxy, dust |
-| Tests and a tutorial notebook | NumPyro model and NUTS fits |
+| One ion at a time, any ion in SYN++'s line lists | Several ions at once |
+| SYN++'s source function with line overlap (Fe II: about 5 s per spectrum on a laptop CPU; 0.6 s with the simpler `source="dilute"`) | GPU timings |
+| `jit`, `vmap`, `lax.scan` throughout | Warping polynomial, host galaxy, dust |
+| Exact gradients, checked against finite differences | NumPyro model and NUTS fits |
+| Tests and four tutorial notebooks | |
 
 ## Install
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev,inference]"
-.venv/bin/pytest                # 26 tests, about 15 s
+.venv/bin/pytest                # 45 tests, about 45 s
 ```
 
 For GPU, install the CUDA build of JAX first (see the JAX install guide).
@@ -57,6 +58,7 @@ src/synjax/          the library; one module per tutorial section
   opacity.py         Sobolev optical depths, the Ion data type
   atomic.py          reading SYN++'s line lists and reference lines
   binning.py         summing lines into wavelength bins; windows
+  source.py          SYN++'s source function: light from every direction, line overlap
   transfer.py        beam grid, formal integral and flux
   inference.py       loss (fitting to come)
 notebooks/           tutorials that teach how each part works

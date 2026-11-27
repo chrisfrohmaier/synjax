@@ -35,20 +35,24 @@ class Bins:
     lam: (B,) bin centre wavelengths (angstroms), blue to red.
     index: (N,) the bin of each line of the Ion.
     window: number of bins scanned per wavelength.
-    v_outer: speed (km/s) the window was sized for.
+    source_window: number of bluer bins that can reach each bin in the source
+        function (tutorial 4).
+    v_outer: speed (km/s) the windows were sized for.
     width: bin width (km/s), or 0.0 for one bin per line.
     position: "weighted" or "centre".
     """
     lam: jnp.ndarray
     index: jnp.ndarray
     window: int
+    source_window: int
     v_outer: float
     width: float
     position: str
 
 
 jax.tree_util.register_dataclass(Bins, data_fields=["lam", "index"],
-                                 meta_fields=["window", "v_outer", "width", "position"])
+                                 meta_fields=["window", "source_window", "v_outer", "width",
+                                              "position"])
 
 
 def make_bins(ion, bin_width=300.0, v_outer=40000.0, origin=None, position="weighted"):
@@ -81,8 +85,13 @@ def make_bins(ion, bin_width=300.0, v_outer=40000.0, origin=None, position="weig
     b = v_outer / C
     ends = np.searchsorted(centres, centres * (1 + b) / (1 - b), side="right")
     window = int(min(len(centres), (ends - np.arange(len(centres))).max() + 2))
+    # In the source function, bin j sees bluer bins lam_i > lam_j / (1 + 2 b), as no
+    # ray is longer than 2 v_outer; again one bin of slack.
+    starts = np.searchsorted(centres, centres / (1 + 2 * b), side="left")
+    source_window = int(max(1, min(len(centres), (np.arange(len(centres)) - starts).max() + 1)))
     return Bins(lam=jnp.asarray(centres), index=jnp.asarray(index), window=window,
-                v_outer=float(v_outer), width=width, position=position)
+                source_window=source_window, v_outer=float(v_outer), width=width,
+                position=position)
 
 
 def binned_taus(params, ion, bins):

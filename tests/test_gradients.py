@@ -9,11 +9,12 @@ STEPS = {"log_tau": 1e-4, "t_exc": 1.0, "v_min": 1.0, "v_max": 1.0,
          "v_e": 1.0, "v_phot": 1.0, "t_phot": 1.0}
 
 
-@pytest.fixture
-def loss_and_grads(params, lam):
+@pytest.fixture(params=["full", "dilute"])
+def loss_and_grads(request, params, lam):
     # Perturb the target so no gradient is zero by symmetry.
-    target = spectrum({**params, "log_tau": 0.45, "v_e": 2100.0}, lam, SI2)
-    loss = jax.jit(lambda p: sse_loss(p, lam, SI2, target))
+    source = request.param
+    target = spectrum({**params, "log_tau": 0.45, "v_e": 2100.0}, lam, SI2, source=source)
+    loss = jax.jit(lambda p: sse_loss(p, lam, SI2, target, source=source))
     return loss, jax.grad(loss)(params)
 
 
