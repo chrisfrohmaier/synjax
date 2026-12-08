@@ -7,7 +7,7 @@ would quote.
     python fit_bias.py [test] [width]
 test: si2 (default), fe2, si2_detached, fe2_detached, or the *_detached_fine
 runs (SYN++ on a 10 km/s grid, so its v_min cut is sharp). width: synjax's soft
-edge in km/s (default 200).
+edge in km/s (default: synjax.EDGE_WIDTH).
 """
 import runpy
 import sys
@@ -18,10 +18,10 @@ import jax.numpy as jnp
 import numpy as np
 from scipy.optimize import minimize
 
-from synjax import spectrum
+from synjax import EDGE_WIDTH, spectrum
 
 HERE = Path(__file__).parent
-WIDTH = float(sys.argv[2]) if len(sys.argv) > 2 else 200.0
+WIDTH = float(sys.argv[2]) if len(sys.argv) > 2 else EDGE_WIDTH
 sys.argv = sys.argv[:2]
 g = runpy.run_path(str(HERE / "compare_synpp.py"))
 w, syn, ion, bins, P0 = g["w"], g["syn"], g["ion"], g["bins"], g["params"]

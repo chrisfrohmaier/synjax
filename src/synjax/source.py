@@ -23,7 +23,7 @@ import jax
 import jax.numpy as jnp
 
 from .blackbody import shifted_planck
-from .constants import C
+from .constants import C, EDGE_WIDTH
 from .opacity import tau_profile
 
 sig = jax.nn.sigmoid
@@ -90,7 +90,7 @@ def make_rays(v_phot, v_outer=40000.0, n_v=100, n_mu=10):
 
 
 def source_function(params, lam0, tau0, window, v_outer=40000.0, n_v=100, n_mu=10,
-                    width=200.0):
+                    width=EDGE_WIDTH):
     """Source function of every line (or bin) on the radial grid, shape (N, n_v).
 
     lam0, tau0: wavelengths (angstroms, sorted blue to red) and optical depths at
@@ -99,7 +99,8 @@ def source_function(params, lam0, tau0, window, v_outer=40000.0, n_v=100, n_mu=1
         lam_i acts on light at lam_j a speed d = c (lam_j / lam_i - 1) back along
         the ray, and no ray is longer than 2 v_outer, so window must cover every
         lam_i > lam_j / (1 + 2 v_outer / c). make_bins works it out.
-    width: soft edge (km/s) at the start of each ray, where SYN++ stops sharply.
+    width: soft edges (km/s): at the start of each ray, where SYN++ stops sharply,
+        and at v_min and v_max.
 
     Light reaching a point along one ray, at line j's wavelength:
         I = I_0 prod_i exp(-tau_i) + sum_i S_i (1 - exp(-tau_i)) (lam_i/lam_j)^5 prod_{k>i} exp(-tau_k)

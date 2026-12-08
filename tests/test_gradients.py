@@ -32,3 +32,18 @@ def test_t_phot_gradient_is_small(params, loss_and_grads):
     loss, grads = loss_and_grads
     scaled = {k: abs(float(grads[k])) * params[k] for k in ["v_phot", "t_phot"]}
     assert 0 < scaled["t_phot"] < 0.1 * scaled["v_phot"]
+
+
+def test_v_min_gradient_smooth_at_default_edge_width(params, lam):
+    """Narrow soft edges let the beam spacing show through as bumps in the gradient.
+    At the default width, on a detached shell, the gradient in v_min should follow a
+    smooth trend across a 240 km/s scan to within 1%."""
+    import jax.numpy as jnp
+    import numpy as np
+    detached = {**params, "v_min": 13000.0}
+    target = spectrum({**detached, "log_tau": 0.45}, lam, SI2)
+    grad = jax.jit(jax.grad(lambda vm: sse_loss({**detached, "v_min": vm}, lam, SI2, target)))
+    vms = np.arange(12880.0, 13120.1, 8.0)
+    g = np.array([float(grad(jnp.asarray(vm))) for vm in vms])
+    wiggle = np.std(g - np.polyval(np.polyfit(vms, g, 3), vms)) / np.std(g)
+    assert wiggle < 0.01, wiggle

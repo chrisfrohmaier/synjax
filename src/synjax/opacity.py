@@ -16,7 +16,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from .constants import K_EV
+from .constants import EDGE_WIDTH, K_EV
 
 sig = jax.nn.sigmoid
 
@@ -78,7 +78,7 @@ def line_taus(params, ion):
     return 10**params["log_tau"] * relative_strength(ion, params["t_exc"])
 
 
-def tau_profile(v, params, width=200.0):
+def tau_profile(v, params, width=EDGE_WIDTH):
     """Exponential fall-off with speed, with soft edges at v_min and v_max."""
     falloff = jnp.exp((params["v_min"] - v) / params["v_e"])
     edges = sig((v - params["v_min"]) / width) * sig((params["v_max"] - v) / width)

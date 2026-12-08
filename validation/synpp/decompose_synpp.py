@@ -16,7 +16,7 @@ import numpy as np
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 from synpp_port import run  # noqa: E402
-from synjax import relative_strength  # noqa: E402
+from synjax import EDGE_WIDTH, relative_strength  # noqa: E402
 
 sys.argv = sys.argv[:1]
 g = runpy.run_path(str(HERE / "compare_synpp.py"))
@@ -41,7 +41,7 @@ for name, kw in steps:
     print(f"{name:45s} {np.abs(d).max():7.4f} {np.sqrt(np.mean(d**2)):7.4f}")
     ax.plot(w, d, label=name)
 d = jx - syn
-print(f"{'synjax library (binned; soft edges 200 km/s)':45s} {np.abs(d).max():7.4f} {np.sqrt(np.mean(d**2)):7.4f}")
+print(f"{'synjax library (binned; soft edges ' + format(EDGE_WIDTH, 'g') + ' km/s)':45s} {np.abs(d).max():7.4f} {np.sqrt(np.mean(d**2)):7.4f}")
 ax.plot(w, d, "k:", label="synjax library")
 ax.axhline(0, color="grey", lw=0.5)
 ax.set_xlabel("Wavelength (A)"); ax.set_ylabel("model - SYN++")

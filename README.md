@@ -13,7 +13,7 @@ The long-term aim is to fit the tens of thousands of thermonuclear supernova spe
 
 ## Status
 
-Early prototype. One ion at a time, with SYN++'s own atomic data, lines summed into wavelength bins and SYN++'s source function (light from every direction, with line overlap); no fitting yet. Checked against SYN++: Si II agrees to 0.013 in normalised flux (rms 0.003), Fe II to 0.022 (rms 0.008); most of what is left comes from synjax's soft velocity edges. Deliberate differences from SYN++ are listed in `docs/PLAN.md`. Next: several ions at once.
+Early prototype. One ion at a time, with SYN++'s own atomic data, lines summed into wavelength bins and SYN++'s source function (light from every direction, with line overlap); no fitting yet. Checked against SYN++: Si II agrees to 0.009 in normalised flux (rms 0.002), Fe II to 0.015 (rms 0.003). Soft 50 km/s velocity edges stand in for SYN++'s hard ones; against a sharp SYN++ they bias fitted v_min by +65 km/s (Si II) and -5 km/s (Fe II). Deliberate differences from SYN++ are listed in `docs/PLAN.md`. Next: several ions at once.
 
 | Works | Not yet |
 | --- | --- |
@@ -28,7 +28,7 @@ Early prototype. One ion at a time, with SYN++'s own atomic data, lines summed i
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev,inference]"
-.venv/bin/pytest                # 45 tests, about 45 s
+.venv/bin/pytest                # 46 tests, about a minute
 ```
 
 For GPU, install the CUDA build of JAX first (see the JAX install guide).

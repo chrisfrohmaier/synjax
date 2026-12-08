@@ -11,6 +11,7 @@ from .blackbody import planck, shifted_planck
 from .geometry import doppler_factor, resonance_point, dilution
 from .opacity import line_taus, tau_profile
 from .binning import binned_taus, window_start
+from .constants import EDGE_WIDTH
 from .source import interp_radial, source_function
 
 sig = jax.nn.sigmoid
@@ -45,7 +46,7 @@ def photosphere_light(p_imp, inner, lam_obs, params):
     return I, z_phot
 
 
-def trace_beam(p_imp, inner, lam_obs, lam0, tau0, params, width=200.0, S=None,
+def trace_beam(p_imp, inner, lam_obs, lam0, tau0, params, width=EDGE_WIDTH, S=None,
                v_outer=40000.0):
     """Intensity leaving one beam (impact parameter p_imp, km/s) at wavelength lam_obs.
 
@@ -81,7 +82,7 @@ def trace_beam(p_imp, inner, lam_obs, lam0, tau0, params, width=200.0, S=None,
 
 
 def spectrum(params, lam, ion, bins=None, n_inner=60, n_outer=160, v_outer=40000.0,
-             width=200.0, source="full", n_v=100, n_mu=10):
+             width=EDGE_WIDTH, source="full", n_v=100, n_mu=10):
     """Synthetic spectrum for one ion, normalised to the bare photosphere's continuum.
 
     params: dict with log_tau, t_exc, v_min, v_max, v_e, v_phot, t_phot.
@@ -92,6 +93,9 @@ def spectrum(params, lam, ion, bins=None, n_inner=60, n_outer=160, v_outer=40000
         wavelength scans every line.
     n_inner, n_outer, v_outer: beam grid (see beam_grid); v_outer must exceed v_max,
         and must not exceed the v_outer the bins were made for.
+    width: width (km/s) of the soft edges that stand in for SYN++'s hard ones
+        (v_min, v_max, the photosphere, the start of each source-function ray);
+        EDGE_WIDTH, 50 km/s, by default.
     source: "full" (default, as SYN++): light reaching the gas from every direction,
         dimmed and added to by bluer lines (source_function, tutorial 4), on a
         grid of n_v speeds and 2 n_mu directions. "dilute": the photosphere's
