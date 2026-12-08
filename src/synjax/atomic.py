@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from .constants import C
-from .opacity import make_ion
+from .opacity import combine_ions, make_ion
 
 _LOG_STEP = np.log(1.0 + 1.0 / 2e6)   # wavelength step, as in ES
 _LTTH = 0.001 * np.log(10.0)          # gf and energy step: 0.001 dex
@@ -107,3 +107,19 @@ def load_ion(ion, lam_min, lam_max, v_outer=40000.0, min_strength=1e-4,
                          f"above strength {min_strength:g}")
     return make_ion(lam[keep], np.log10(gf[keep]), e_low[keep],
                     ref=[lam_ref, np.log10(gf_ref), e_ref], n_pad=n_pad)
+
+
+def load_ions(ions, lam_min, lam_max, v_outer=40000.0, min_strength=1e-4,
+              t_range=(5000.0, 25000.0), n_pad=None, data_dir=None):
+    """Load several ions into one Ion (see load_ion), in the order given: ion k of
+    the list is species k, and takes entry k of each per-ion parameter.
+
+    min_strength: one value for all, or one per ion. The cut is relative to each
+        ion's reference line, so an ion fitted with a large log_tau needs a smaller
+        cut: a line of relative strength s has depth 10**log_tau * s at v_ref.
+        Choosing min_strength = tau_min / 10**log_tau_max keeps every line that
+        can reach depth tau_min.
+    """
+    cuts = np.broadcast_to(np.asarray(min_strength, dtype=float), (len(ions),))
+    return combine_ions([load_ion(ion, lam_min, lam_max, v_outer, cut, t_range, data_dir=data_dir)
+                         for ion, cut in zip(ions, cuts)], n_pad=n_pad)

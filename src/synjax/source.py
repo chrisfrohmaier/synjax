@@ -23,7 +23,7 @@ import jax
 import jax.numpy as jnp
 
 from .blackbody import shifted_planck
-from .constants import C, EDGE_WIDTH
+from .constants import C, EDGE_WIDTH, V_REF
 from .opacity import tau_profile
 
 sig = jax.nn.sigmoid
@@ -90,11 +90,12 @@ def make_rays(v_phot, v_outer=40000.0, n_v=100, n_mu=10):
 
 
 def source_function(params, lam0, tau0, window, v_outer=40000.0, n_v=100, n_mu=10,
-                    width=EDGE_WIDTH):
+                    width=EDGE_WIDTH, v_ref=V_REF):
     """Source function of every line (or bin) on the radial grid, shape (N, n_v).
 
     lam0, tau0: wavelengths (angstroms, sorted blue to red) and optical depths at
-        v_min of the lines or bins.
+        v_ref of the lines or bins: shape (N,) for one ion, or (N, K) with one
+        column per ion, each falling off with speed by its own parameters.
     window: how many bluer lines can reach each line (static). A bluer line
         lam_i acts on light at lam_j a speed d = c (lam_j / lam_i - 1) back along
         the ray, and no ray is longer than 2 v_outer, so window must cover every
@@ -114,21 +115,22 @@ def source_function(params, lam0, tau0, window, v_outer=40000.0, n_v=100, n_mu=1
     # wavelength, scaled per line inside the loop).
     shift = 1.0 / (1.0 + rays.length / C)
     # `window` empty lines in front, so every line has `window` lines before it.
+    tau0 = tau0.reshape(lam0.shape[0], -1)
     lam_pad = jnp.concatenate([jnp.full(window, lam0[0]), lam0])
-    tau_pad = jnp.concatenate([jnp.zeros(window), tau0])
+    tau_pad = jnp.concatenate([jnp.zeros((window, tau0.shape[1])), tau0])
 
     @jax.checkpoint  # recompute inside each step when differentiating: saves memory
     def one_line(previous, j):
         """previous: S of the `window` lines before line j, shape (window, n_v)."""
         lam_j = lam_pad[j + window]
         lam_i = jax.lax.dynamic_slice(lam_pad, (j,), (window,))
-        tau_i = jax.lax.dynamic_slice(tau_pad, (j,), (window,))
+        tau_i = jax.lax.dynamic_slice_in_dim(tau_pad, j, window, 0)   # (window, K)
         d = C * (lam_j / lam_i - 1.0)[:, None]                  # (window, 1)
         # Speed of the gas where each ray meets each bluer line.
         r2 = rays.v**2 + d**2 - 2.0 * rays.v * d * rays.mu
         v_meet = jnp.sqrt(jnp.clip(r2, 1e-6))                   # (window, rays)
         on_ray = sig((rays.length - d) / width)                 # met before the ray's start?
-        tau = tau_i[:, None] * tau_profile(v_meet, params, width) * on_ray
+        tau = jnp.einsum("wk,wrk->wr", tau_i, tau_profile(v_meet, params, width, v_ref)) * on_ray
         S_meet = jax.vmap(interp_radial, in_axes=(0, 0, None, None))(previous, v_meet, v_phot, v_outer)
         glow = S_meet * (1.0 - jnp.exp(-tau)) * (lam_i / lam_j)[:, None] ** 5
         # Light from line i is dimmed by every redder line it then passes.

@@ -47,3 +47,27 @@ def test_v_min_gradient_smooth_at_default_edge_width(params, lam):
     g = np.array([float(grad(jnp.asarray(vm))) for vm in vms])
     wiggle = np.std(g - np.polyval(np.polyfit(vms, g, 3), vms)) / np.std(g)
     assert wiggle < 0.01, wiggle
+
+
+def test_two_ion_and_warp_gradients_match_finite_difference(params, lam):
+    """Every entry of every per-ion parameter, and the warping polynomial, for Si II with
+    a detached Ca II shell, unflattened, binned."""
+    import jax.numpy as jnp
+    import numpy as np
+    from synjax import combine_ions, make_bins
+    from test_ions import CA2, two_ion_params
+    both = combine_ions([SI2, CA2])
+    bins = make_bins(both)
+    lam = jnp.linspace(3500.0, 9000.0, 120)
+    p = two_ion_params(params, a0=1.1, a1=-0.8, a2=0.5)
+    target = spectrum({**p, "log_tau": p["log_tau"] - 0.05, "v_e": p["v_e"] + 100.0, "a1": -0.7},
+                      lam, both, bins=bins, flatten=False)
+    loss = jax.jit(lambda q: jnp.sum((spectrum(q, lam, both, bins=bins, flatten=False) - target) ** 2))
+    grads = jax.grad(loss)(p)
+    steps = {**STEPS, "a0": 1e-5, "a1": 1e-5, "a2": 1e-5}
+    for key, h in steps.items():
+        for k in range(np.size(p[key])):
+            dp = h * (np.arange(np.size(p[key])) == k) if np.ndim(p[key]) else h
+            fd = (loss({**p, key: p[key] + dp}) - loss({**p, key: p[key] - dp})) / (2 * h)
+            g = float(grads[key][k]) if np.ndim(p[key]) else float(grads[key])
+            assert abs(g - float(fd)) < 0.02 * abs(float(fd)) + 1e-9, (key, k, g, float(fd))

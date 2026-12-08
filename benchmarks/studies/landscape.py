@@ -51,7 +51,7 @@ W, Y = jnp.asarray(w), jnp.asarray(flux / cont)
 
 def synjax_chi2(v_min, v_phot=11000.):
     p = dict(TRUTH, v_min=v_min, v_phot=v_phot)
-    return jnp.sum(((spectrum(p, W, ion, bins=bins) - Y) / 0.01) ** 2)
+    return jnp.sum(((spectrum(p, W, ion, bins=bins, v_ref=13000.)  # as the SYN++ files - Y) / 0.01) ** 2)
 
 
 v_min = np.arange(12000., 14001., 10.)

@@ -10,12 +10,12 @@ The user is an astrophysicist who supervises a PhD student, Ed Charleton, whose 
 
 ## Current state
 
-- `src/synjax/` holds a working single-ion (Si II) forward model with exact gradients. Tests pass.
-- **Atomic data** come from SYN++'s own files via `synjax.atomic.load_ion(ion, lam_min, lam_max)`, which returns an `Ion` (padded, masked arrays). `SI2_PLACEHOLDER` is for tests and tutorial 1 only; never use it for science.
+- `src/synjax/` holds a working forward model for any number of ions, with exact gradients and SYN++'s warping polynomial (`flatten=False`). Tests pass.
+- **Atomic data** come from SYN++'s own files via `synjax.atomic.load_ion(ion, lam_min, lam_max)`, which returns an `Ion` (padded, masked arrays), or `load_ions([...], ...)` for several ions merged into one `Ion` (each line tagged with its ion, `species`). The load-time cut `min_strength` is relative to each reference line: for an ion with large log_tau use `tau_min / 10**log_tau_max`. `SI2_PLACEHOLDER` is for tests and tutorial 1 only; never use it for science.
 - **Use bins for any ion with many lines**: `spectrum(params, lam, ion, bins=make_bins(ion))`. Without bins, every wavelength steps through every line, which is fine for tests and small ions but far too slow for Fe-group ions (~10^5 lines) and slow to differentiate.
 - **SYN++'s source function** (light from every direction, with line overlap; `synjax.source`) is the default, `source="full"`. It costs about ten times more than `source="dilute"` (S = W B); Fe II takes about 5 s per spectrum on a laptop CPU.
 - **Soft edges are 50 km/s** (`synjax.EDGE_WIDTH`), chosen 2026-12-08 on a detached-shell test against a sharp SYN++: fitted v_min bias +65 km/s (Si II), -5 km/s (Fe II). Narrower than about 25 km/s and the gradient grows bumps from the beam spacing; a test guards this. Judge edges with the `*_detached_fine` tests: SYN++ at its default grid places v_min only to 293 km/s.
-- **Matches SYN++ to 0.009 (Si II) and 0.015 (Fe II)** with SYN++'s line lists (2026-12-08; see the Validation log in `docs/PLAN.md`). SYN++ is installed at `~/local/bin/syn++`, data in `~/local/share/es/`. Rerun the comparison after any change to the model and record it in the log.
+- **Matches SYN++ to 0.009 (Si II), 0.015 (Fe II) and 0.020 (twelve-ion Type Ia demo)** with SYN++'s line lists (2026-12-08; see the Validation log in `docs/PLAN.md`). SYN++ is installed at `~/local/bin/syn++`, data in `~/local/share/es/`. Rerun the comparison after any change to the model and record it in the log.
 - Next steps, in order, are in `docs/PLAN.md` under "Build order".
 
 ## Commands
@@ -37,9 +37,9 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev,inference]"   # once
 - **Units.** km/s, angstroms, kelvin, eV. Convert at the boundary when reading or writing SYN++ files (1000 km/s, 1000 K).
 - **Smoothness.** Never add a hard cutoff or step into the model. Use sigmoid edges with an explicit width, as in `tau_profile`. Guard square roots and divisions so gradients stay finite (see `dilution`).
 - **Lines** are passed as an `Ion` (a NamedTuple pytree: `lam0, log_gf, e_low, mask, ref`), sorted blue to red. Multiply anything per line by `mask` so padding adds nothing, and pad with finite, harmless values.
-- **Parameters** are passed as a dict: `log_tau, t_exc, v_min, v_max, v_e, v_phot, t_phot`. Fit log optical depth, not optical depth.
+- **Parameters** are passed as a dict: per-ion `log_tau, t_exc, v_min, v_max, v_e` (scalars for one ion, arrays with one entry per ion otherwise, in the `Ion`'s order), shared `v_phot, t_phot`, and the warp `a0, a1, a2` (used with `flatten=False`). Fit log optical depth, not optical depth. `log_tau` is the depth at `v_ref`, one speed shared by every ion and set as a keyword (`synjax.V_REF`, 10,000 km/s), as SYN++'s `opacity: v_ref`; when comparing with a SYN++ file, pass its `v_ref`.
 - **Tests.** Every new physics function gets a test. Every new parameter gets a gradient-versus-finite-difference check in `tests/test_gradients.py`.
-- `T_phot` has only a small gradient in the normalised spectrum: it enters only through the different Doppler shifts of the photosphere's light and the lines' glow, as in SYN++. Do not "fix" this; it grows once the warping polynomial is added.
+- `T_phot` has only a small gradient in the normalised spectrum: it enters only through the different Doppler shifts of the photosphere's light and the lines' glow, as in SYN++. Do not "fix" this; in the unflattened spectrum (`flatten=False`) it is about 20,000 times larger.
 - **Follow SYN++ unless told otherwise**, and log every deliberate change in "Differences from SYN++" in `docs/PLAN.md`. The user wants to improve on SYN++ where we can (an exact relativistic mode is planned), with each change stated plainly in the docs and any paper.
 
 ## Documentation rule (important)

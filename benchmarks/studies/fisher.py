@@ -34,7 +34,7 @@ for code, name in [(1401, "Si II"), (2601, "Fe II")]:
             p.update(dict(zip(free, x)))
             if shell == "attached":
                 p["v_min"] = p["v_phot"]  # tied, as SYNAPPS's detach: No
-            return spectrum(p, lam, ion, bins=bins)
+            return spectrum(p, lam, ion, bins=bins, v_ref=v_min)  # depth at the true v_min, as when run
 
         x0 = jnp.array([P[f] for f in free])
         J = np.asarray(jax.jacfwd(model)(x0))

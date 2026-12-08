@@ -28,7 +28,7 @@ vms = np.arange(12880.0, 13120.1, 4.0)
 
 fig, (top, bottom) = plt.subplots(2, 1, figsize=(8, 7), sharex=True)
 for width in WIDTHS:
-    loss = lambda vm: jnp.sum((spectrum({**P0, "v_min": vm}, W, ion, bins=bins, width=width) - Y) ** 2)
+    loss = lambda vm: jnp.sum((spectrum({**P0, "v_min": vm}, W, ion, bins=bins, width=width, v_ref=13000.) - Y) ** 2)
     vg = jax.jit(jax.value_and_grad(loss))
     out = [vg(vm) for vm in vms]
     L = np.array([float(a) for a, _ in out])

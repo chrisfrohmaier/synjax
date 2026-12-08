@@ -21,6 +21,7 @@ from synjax import line_window, load_ion, make_bins, spectrum
 ROOT = Path(__file__).resolve().parents[2]
 VALID = ROOT / "validation/synpp"
 OUT = ROOT / "benchmarks/plots/cost_accuracy.json"
+V_REF = 13000.  # as the SYN++ files
 TRUTH = dict(log_tau=0.5, t_exc=10000., v_min=13000., v_max=30000., v_e=2000., v_phot=11000., t_phot=12000.)
 FREE = ["log_tau", "t_exc", "v_min", "v_e", "v_phot"]
 SCALE = np.array([1.0, 1e4, 1e4, 1e3, 1e4])
@@ -44,7 +45,7 @@ def kwargs(s):
 fe, fe_bins = ion_and_bins(2601)
 si, si_bins = ion_and_bins(1401)
 lam_all = np.arange(3500., 7500.1, 5.)
-fe_ref = np.asarray(spectrum(dict(TRUTH), jnp.asarray(lam_all), fe, bins=fe_bins))
+fe_ref = np.asarray(spectrum(dict(TRUTH), jnp.asarray(lam_all), fe, bins=fe_bins, v_ref=V_REF))
 
 fine = np.loadtxt(VALID / "si2_detached_fine.dat")
 cont = np.loadtxt(VALID / "si2_cont.dat")
@@ -57,9 +58,9 @@ for name, s in SETTINGS.items():
     lam = jnp.asarray(lam_all[keep])
     row = dict(name=name, source=s[0], n_v=s[1], n_mu=s[2], step=s[3], n_lam=int(keep.sum()))
 
-    fe_spec = np.asarray(spectrum(dict(TRUTH), lam, fe, bins=fe_bins, **kwargs(s)))
+    fe_spec = np.asarray(spectrum(dict(TRUTH), lam, fe, bins=fe_bins, **kwargs(s), v_ref=V_REF))
     row["fe_shift"] = float(np.abs(fe_spec - fe_ref[keep]).max())
-    g = jax.jit(jax.grad(lambda p: jnp.sum(spectrum(p, lam, fe, bins=fe_bins, **kwargs(s)) ** 2)))
+    g = jax.jit(jax.grad(lambda p: jnp.sum(spectrum(p, lam, fe, bins=fe_bins, **kwargs(s), v_ref=V_REF) ** 2)))
     jax.block_until_ready(g(dict(TRUTH)))
     times = []
     for _ in range(2):
@@ -76,7 +77,7 @@ for name, s in SETTINGS.items():
         return p
 
     vg = jax.jit(jax.value_and_grad(
-        lambda x: jnp.sum(((spectrum(unpack(x), lam, si, bins=si_bins, **kwargs(s)) - Y) / 0.01) ** 2)))
+        lambda x: jnp.sum(((spectrum(unpack(x), lam, si, bins=si_bins, **kwargs(s), v_ref=V_REF) - Y) / 0.01) ** 2)))
     x0 = np.array([START[n] for n in FREE]) / SCALE
     jax.block_until_ready(vg(jnp.asarray(x0)))  # compile
     t0 = time.perf_counter()

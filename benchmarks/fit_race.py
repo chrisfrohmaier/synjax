@@ -44,6 +44,7 @@ TESTS = {"si2_detached": (1401, "si2"), "fe2_detached": (2601, "fe2")}
 TRUTH = dict(log_tau=0.5, t_exc=10000., v_min=13000., v_max=30000., v_e=2000.,
              v_phot=11000., t_phot=12000.)
 FREE = ["log_tau", "t_exc", "v_min", "v_e", "v_phot"]
+V_REF = 13000.  # log_tau is depth at 13,000 km/s, as v_ref in the SYNAPPS control file below
 BOUNDS = dict(log_tau=(-2., 2.), t_exc=(5000., 25000.), v_min=(9000., 20000.),
               v_e=(500., 5000.), v_phot=(9000., 13000.))
 SPREAD = dict(log_tau=0.3, t_exc=2000., v_min=500., v_e=500., v_phot=500.)
@@ -137,7 +138,7 @@ def make_synjax_fit(test, w, target, n_v=100, n_mu=10, step=5):
         return p
 
     def chi2(x):
-        return jnp.sum(((spectrum(unpack(x), W, ion, bins=bins, n_v=n_v, n_mu=n_mu) - Y) / SIGMA) ** 2)
+        return jnp.sum(((spectrum(unpack(x), W, ion, bins=bins, n_v=n_v, n_mu=n_mu, v_ref=V_REF) - Y) / SIGMA) ** 2)
 
     value_and_grad = jax.jit(jax.value_and_grad(chi2))
     x_true = np.array([TRUTH[n] for n in FREE]) / SCALE

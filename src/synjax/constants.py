@@ -17,3 +17,8 @@ HC_OVER_K = 1.43877735e8  # hc/k in angstrom kelvin
 # the gradient. 50 km/s biases fitted v_min by +65 (Si II) and -5 (Fe II) km/s
 # against a sharp SYN++ (docs/PLAN.md, build order 5).
 EDGE_WIDTH = 50.0
+
+# Speed (km/s) at which each ion's log_tau gives its reference line's optical depth,
+# shared by every ion, as SYN++'s opacity.v_ref (10.0 in its template control file).
+# A fixed setting, not a fitted parameter.
+V_REF = 10000.0
