@@ -64,6 +64,7 @@ src/synjax/          the library; one module per tutorial section
 notebooks/           tutorials that teach how each part works
 tests/               pytest checks: spectrum shape, gradients
 validation/synpp/    SYN++ configs, comparison scripts, NumPy port of SYN++
+benchmarks/          timing on CPU and GPU (timing.py, results.jsonl)
 docs/PLAN.md         design, build order, risks, validation log
 docs/IDEAS.md        science goals and future projects
 CLAUDE.md            instructions for Claude Code
