@@ -227,3 +227,4 @@ __marimo__/
 
 # Benchmark scratch files (SYNAPPS runs)
 benchmarks/runs/
+benchmarks/plots/

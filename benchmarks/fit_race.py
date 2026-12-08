@@ -124,10 +124,12 @@ def run_synapps(test, start, w, flux, cont, workdir, workers):
     return dict(wall_s=wall, runs=runs, chi2=f ** 2, best=best)
 
 
-def make_synjax_fit(test, w, target):
+def make_synjax_fit(test, w, target, n_v=100, n_mu=10, step=5):
+    """L-BFGS fit; n_v, n_mu set the source-function grid, step (A) thins the wavelengths."""
     ion = load_ion(TESTS[test][0], w.min(), w.max())
     bins = make_bins(ion, origin=line_window(w.min(), w.max())[0])
-    W, Y = jnp.asarray(w), jnp.asarray(target)
+    keep = np.isclose(np.mod(w - w[0], step), 0) | np.isclose(np.mod(w - w[0], step), step)
+    W, Y = jnp.asarray(w[keep]), jnp.asarray(target[keep])
 
     def unpack(x):
         p = dict(TRUTH)
@@ -135,7 +137,7 @@ def make_synjax_fit(test, w, target):
         return p
 
     def chi2(x):
-        return jnp.sum(((spectrum(unpack(x), W, ion, bins=bins) - Y) / SIGMA) ** 2)
+        return jnp.sum(((spectrum(unpack(x), W, ion, bins=bins, n_v=n_v, n_mu=n_mu) - Y) / SIGMA) ** 2)
 
     value_and_grad = jax.jit(jax.value_and_grad(chi2))
     x_true = np.array([TRUTH[n] for n in FREE]) / SCALE
@@ -170,6 +172,9 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=10, help="SYNAPPS worker processes")
     ap.add_argument("--skip", choices=["synapps", "synjax"], help="run only the other code")
+    ap.add_argument("--n-v", type=int, default=100, help="synjax source-function speeds")
+    ap.add_argument("--n-mu", type=int, default=10, help="synjax source-function directions (per half)")
+    ap.add_argument("--step", type=float, default=5, help="synjax wavelength step (A), a multiple of 5")
     ap.add_argument("--out", default=str(ROOT / "benchmarks/results.jsonl"))
     a = ap.parse_args()
 
@@ -179,11 +184,12 @@ if __name__ == "__main__":
     dev = jax.devices()[0]
     host = dict(date=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 host=platform.node(), platform=dev.platform, device=dev.device_kind,
-                jax=jax.__version__, test=a.test, task="fit", sigma=SIGMA, seed=a.seed)
+                jax=jax.__version__, test=a.test, task="fit", sigma=SIGMA, seed=a.seed,
+                n_v=a.n_v, n_mu=a.n_mu, step=a.step)
     print(f"{a.test}: {a.starts} starts, seed {a.seed}; synjax on {dev.platform}, "
           f"SYNAPPS with {a.workers} workers")
     if a.skip != "synjax":
-        fit, floor, compile_s = make_synjax_fit(a.test, w, flux / cont)
+        fit, floor, compile_s = make_synjax_fit(a.test, w, flux / cont, a.n_v, a.n_mu, a.step)
         print(f"  synjax: compiled in {compile_s:.1f} s; chi2 at the true parameters {floor:.1f} (its floor)")
     with open(a.out, "a") as out:
         for i, start in enumerate(starts(a.starts, a.seed)):
