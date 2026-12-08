@@ -1,5 +1,20 @@
 # Benchmarks
 
+Two scripts. `fit_race.py` measures what matters: time to a finished fit, SYNAPPS against synjax with L-BFGS. `timing.py` measures the cost of one model run, which the run count multiplies.
+
+## fit_race.py
+
+Both codes fit the same SYN++ spectrum (a detached-shell validation test), with five free parameters, the same bounds, errors (1% of the continuum) and random starts near the truth. Each fit's wall time, model runs, chi-squared and parameter errors are printed and added to `results.jsonl`.
+
+```bash
+.venv/bin/python benchmarks/fit_race.py si2_detached --starts 5
+.venv/bin/python benchmarks/fit_race.py fe2_detached --starts 3    # about 45 min on the laptop
+```
+
+SYNAPPS runs under MPI (`mpirun`, or set `MPIRUN`), with `--workers` single-thread workers; its files go to `benchmarks/runs/` (ignored by git). The target comes from SYN++'s default 293 km/s radial grid, which smears v_min (see "Known quirks" in `docs/PLAN.md`), so synjax's parameter errors here measure that grid as much as synjax. Judge synjax's accuracy on the `*_detached_fine` tests instead; use this script for run counts and time.
+
+## timing.py
+
 `timing.py` times synjax spectra and gradients on whatever device JAX finds, for the Si II and Fe II validation tests (801 wavelengths). It also times batches with `vmap`, and with `--synpp` it times SYN++. Every run appends to `results.jsonl`, tagged with host, device and JAX version.
 
 ## On the laptop (CPU)

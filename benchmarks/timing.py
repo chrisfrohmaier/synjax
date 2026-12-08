@@ -110,21 +110,33 @@ def bench(ion_key, source, batches, repeats, out):
             write(out, row)
 
 
-def bench_synpp(out):
-    """Time SYN++ itself on the matching control files (wall clock, all CPU threads)."""
+def bench_synpp(out, extra=10):
+    """Time SYN++ on the matching control files (wall clock, all CPU threads).
+
+    A run of SYN++ spends most of its time starting up (reading the line list), which
+    SYNAPPS pays once per fit, not once per spectrum. So time one setup, then 1 + extra
+    copies of it in one file: the difference over extra is the cost per spectrum.
+    """
     exe = shutil.which("syn++") or str(Path.home() / "local/bin/syn++")
     if not Path(exe).exists():
         print("\nSYN++ not found; skipping")
         return
     print("\nSYN++ (CPU):")
-    for key, yaml in [("si2", "si2_test.yaml"), ("fe2", "fe2_test.yaml")]:
-        t0 = time.perf_counter()
-        subprocess.run([exe, str(ROOT / "validation/synpp" / yaml)], check=True,
-                       stdout=subprocess.DEVNULL)
-        each = time.perf_counter() - t0
-        print(f"  {key}: {each:.2f} s per spectrum")
+    for key, name in [("si2", "si2_test.yaml"), ("fe2", "fe2_test.yaml")]:
+        text = (ROOT / "validation/synpp" / name).read_text()
+        head, setup = text.split("setups:\n")
+        times = []
+        for copies in (1, 1 + extra):
+            path = Path(out).with_name(f"_synpp_{key}.yaml")
+            path.write_text(head + "setups:\n" + setup * copies)
+            t0 = time.perf_counter()
+            subprocess.run([exe, str(path)], check=True, stdout=subprocess.DEVNULL)
+            times.append(time.perf_counter() - t0)
+            path.unlink()
+        each = (times[1] - times[0]) / extra
+        print(f"  {key}: start-up and one spectrum {times[0]:.2f} s; each further spectrum {each:.3f} s")
         write(out, dict(ion=key, source="synpp", task="spectrum", batch=1, run_s=each,
-                        per_spectrum_s=each))
+                        per_spectrum_s=each, startup_s=times[0] - each))
 
 
 def write(out, row):
