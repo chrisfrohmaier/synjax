@@ -228,3 +228,11 @@ __marimo__/
 # Benchmark scratch files (SYNAPPS runs)
 benchmarks/runs/
 benchmarks/plots/
+
+# Plots: never commit them; scripts and notebooks remake them
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.svg
+*.pdf
