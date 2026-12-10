@@ -175,7 +175,13 @@ def synapps_yaml(start):
     return yaml.dump(c, Dumper=Plain, default_flow_style=None, sort_keys=False, width=200)
 
 
-def run_synapps(workers=10):
+def run_synapps():
+    """SYNAPPS fit, run to its own stopping rule unless given a budget.
+        --workers N   fitting processes (default 10); MPI adds one master
+        --budget S    stop after S seconds and record the best point so far
+    """
+    workers = int(option("workers", "10"))
+    budget = float(option("budget", "inf"))
     lam, flux, err, start = load_target()
     work = RUN / "synapps"
     work.mkdir(parents=True, exist_ok=True)
@@ -183,14 +189,28 @@ def run_synapps(workers=10):
     (work / "synapps.yaml").write_text(synapps_yaml(start))
     (work / "target.cache").unlink(missing_ok=True)
     t0, c0 = time.perf_counter(), children_cpu()
-    log = subprocess.run([MPIRUN, "--oversubscribe", "-np", str(workers + 1), SYNAPPS, "synapps.yaml"],
-                         cwd=work, env={**os.environ, "OMP_NUM_THREADS": "1"},
-                         capture_output=True, text=True)
+    with open(work / "log.txt", "w") as log:
+        proc = subprocess.Popen([MPIRUN, "--oversubscribe", "-np", str(workers + 1), SYNAPPS,
+                                 "synapps.yaml"], cwd=work, env={**os.environ, "OMP_NUM_THREADS": "1"},
+                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            proc.wait(timeout=None if np.isinf(budget) else budget)
+            stopped = False
+        except subprocess.TimeoutExpired:
+            import signal
+            os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait()
+            stopped = True
     wall, cpu = time.perf_counter() - t0, children_cpu() - c0
-    (work / "log.txt").write_text(log.stdout + log.stderr)
-    log.check_returncode()
-    runs = int(re.search(r"Number of Evaluations\s*:\s*(\d+)", log.stdout).group(1))
-    record_synapps(wall, runs, "converged", cpu)
+    if stopped:
+        # Workers killed mid-run may not report their processor time; each ran flat out.
+        cpu = max(cpu, workers * wall)
+        record_synapps(wall, len(synapps_trace()), f"stopped at budget of {budget:.0f} s", cpu, workers)
+        return
+    if proc.returncode != 0:
+        raise RuntimeError(f"SYNAPPS failed; see {work / 'log.txt'}")
+    runs = int(re.search(r"Number of Evaluations\s*:\s*(\d+)", (work / "log.txt").read_text()).group(1))
+    record_synapps(wall, runs, "converged", cpu, workers)
 
 
 def children_cpu():
@@ -226,7 +246,7 @@ def record_stopped_synapps():
     wall = float((work / "stopped_at").read_text()) - (work / "synapps.yaml").stat().st_mtime
     # Processor time was not measured; each of the 10 single-thread workers ran flat
     # out (seen in top), so take workers x wall time.
-    record_synapps(wall, len(synapps_trace()), "stopped by hand, not converged", 10 * wall)
+    record_synapps(wall, len(synapps_trace()), "stopped by hand, not converged", 10 * wall, 10)
 
 
 # ---------------------------------------------------------------- synjax
@@ -253,7 +273,7 @@ def run_synjax():
     """
     warp = option("warp", "free")
     budget = float(option("budget", "inf"))
-    tag = option("tag", f"warp-{warp}")
+    tag = option("tag", f"{jax.devices()[0].platform}-warp-{warp}")
     lam, flux, err, start = load_target()
     ion, bins = load_lines(lam)
     box = box_for(warp)
@@ -296,7 +316,7 @@ def run_synjax():
 
 def run_laplace():
     """Laplace error bars at a synjax best fit: --tag NAME picks the run."""
-    tag = option("tag", "warp-free")
+    tag = option("tag", f"{jax.devices()[0].platform}-warp-free")
     lam, flux, err, _ = load_target()
     ion, bins = load_lines(lam)
     saved = json.loads((RUN / f"synjax_{tag}_best.json").read_text())
@@ -335,7 +355,8 @@ def plot():
     keep = (raw_w > lam.min() - 5) & (raw_w < lam.max() + 5)
     scale = np.median(flux) / np.median(np.interp(lam, raw_w, raw_f))
     rows = [json.loads(l) for l in (ROOT / "benchmarks/results.jsonl").read_text().splitlines()]
-    rows = [r for r in rows if r.get("test") == "sn2011fe_gmos_20110913"]
+    rows = [r for r in rows if r.get("test") == "sn2011fe_gmos_20110913"
+            and r.get("host") == platform.node()]  # a race is run on one machine
     # Latest row for SYNAPPS and for each synjax run (by tag); --tags a,b picks synjax runs.
     key = lambda r: "synapps" if r["code"] == "synapps" else f"synjax {r.get('tag', 'warp-free')}"
     last = {key(r): r for r in rows}
