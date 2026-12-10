@@ -22,6 +22,8 @@ The user is an astrophysicist who supervises a PhD student, Ed Charleton, whose 
 
 Run everything from the project venv in `.venv/` (git ignores it). Do not use the system or conda Python.
 
+**On Maverick** (the user's Linux desktop with an RTX 4090; `hostname` prints `Maverick`), read `MAVERICK.md` before running anything: it holds the machine's set-up, two traps (JAX defaults to the GPU there; pin CPU runs to cores 0-15) and the runs to do.
+
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev,inference]"   # once
 .venv/bin/pytest
