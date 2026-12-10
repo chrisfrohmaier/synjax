@@ -55,6 +55,9 @@ def photosphere_light(p_imp, inner, lam_obs, params):
     return I, z_phot
 
 
+_CHECKPOINT_STEPS = True  # see trace_beam; False only to measure the difference
+
+
 def trace_beam(p_imp, inner, lam_obs, lam0, tau0, params, width=EDGE_WIDTH, S=None,
                v_outer=40000.0, v_ref=V_REF):
     """Intensity leaving one beam (impact parameter p_imp, km/s) at wavelength lam_obs.
@@ -88,6 +91,13 @@ def trace_beam(p_imp, inner, lam_obs, lam0, tau0, params, width=EDGE_WIDTH, S=No
         glow = S_here * (l0 / lam_obs) ** 5
         return I * jnp.exp(-tau) + glow * (1.0 - jnp.exp(-tau)), None
 
+    # Differentiating a scan stores every step's intermediate values (each ion's
+    # profile, sigmoids, exponentials) for every beam and wavelength: about 21 GB for
+    # twelve ions over 466 wavelengths. Checkpointing keeps only the intensity
+    # carried between steps and recomputes the rest on the way back. The numbers
+    # are the same; only memory and time change.
+    if _CHECKPOINT_STEPS:
+        step = jax.checkpoint(step, prevent_cse=False)
     I_final, _ = jax.lax.scan(step, I_phot, (lam0, tau0, S))
     return I_final
 
