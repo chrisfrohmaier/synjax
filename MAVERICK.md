@@ -43,6 +43,15 @@ at once spoil both timings), and log to a file.
 
 ## The job: the SN 2011fe race on one machine
 
+**Done 2026-12-10**; results in `docs/PLAN.md`, build order 7. Runs 2 and 3 stopped
+at the run caps, so on 2026-12-11 both were rerun to convergence
+(`--max-runs 5000,2000 --budget 7200`, tags `gpu-warp-free-conv` and
+`gpu-warp-solve-conv`), and Laplace rerun with `--auto-fix`, which holds the
+parameters the data do not pin down (v_min below the photosphere, Fe II).
+`benchmarks/report_2011fe.py` makes the report's plots. A trap from the overnight
+script: `echo "$(date) exit=$?"` logs date's exit code, not the run's; save `$?`
+first.
+
 Background: `docs/PLAN.md`, build order 6 and 7, and "Fitting options beyond
 SYNAPPS". The race compares SYNAPPS and synjax fits to the Gemini-N/GMOS
 spectrum of SN 2011fe from 2011-09-13: twelve ions, 41 free parameters, same
@@ -67,26 +76,26 @@ L=benchmarks/runs/sn2011fe
 JAX_PLATFORMS=cpu $R synapps --workers 23 --budget $B > $L/synapps.log 2>&1
 
 # 2. synjax on the GPU, SYNAPPS's set-up (warp searched)
-$R synjax --budget $B > $L/synjax_cuda-warp-free.log 2>&1
+$R synjax --budget $B > $L/synjax_gpu-warp-free.log 2>&1
 
 # 3. synjax on the GPU, warp solved (the option under test)
-$R synjax --warp solve --budget $B > $L/synjax_cuda-warp-solve.log 2>&1
+$R synjax --warp solve --budget $B > $L/synjax_gpu-warp-solve.log 2>&1
 
 # 4. synjax on the CPU, SYNAPPS's set-up, performance cores only
 JAX_PLATFORMS=cpu taskset -c 0-15 $R synjax --budget $B > $L/synjax_cpu-warp-free.log 2>&1
 
 # 5. error bars at the GPU fits
-$R laplace --tag cuda-warp-free > $L/laplace_cuda-warp-free.log 2>&1
-$R laplace --tag cuda-warp-solve > $L/laplace_cuda-warp-solve.log 2>&1
+$R laplace --tag gpu-warp-free > $L/laplace_gpu-warp-free.log 2>&1
+$R laplace --tag gpu-warp-solve > $L/laplace_gpu-warp-solve.log 2>&1
 
 # 6. plots (benchmarks/plots/, never committed) and the parameter table
 $R plot
 ```
 
-Runs 2 to 4 tag themselves by device and warp setting (`cuda-warp-free` and so
-on). synjax stops at the budget, at L-BFGS's own tolerance, or at its run caps
-(600 on the cheap grid, then 200 on SYN++'s grid, in `run_synjax`); on the GPU
-the caps may come first. Say which one stopped each run. Rough total: SYNAPPS
+Runs 2 to 4 tag themselves by device and warp setting (`gpu-warp-free` and so
+on; JAX names the CUDA device `gpu`). synjax stops at the budget, at L-BFGS's own tolerance, or at its run caps
+(600 on the cheap grid, then 200 on SYN++'s grid; `--max-runs A,B` changes them);
+on the GPU the caps may come first. Say which one stopped each run. Rough total: SYNAPPS
 4.8 h, CPU synjax up to 4.8 h, the GPU runs under an hour each.
 
 Also time one gradient on the GPU, for the hardware notes:

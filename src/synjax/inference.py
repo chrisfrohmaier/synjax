@@ -195,11 +195,16 @@ def fit_lbfgs(chi2, box, fixed, start, max_runs=1000, tol=1e-9, max_seconds=None
     return out
 
 
-def laplace(residuals, box, fixed, best, edge=1e-3):
+def laplace(residuals, box, fixed, best, edge=1e-3, fix=()):
     """Covariance of the free parameters at a best fit, from the curvature of chi-squared.
 
     residuals: function of a parameter dict giving (model - data) / error at each
         wavelength. chi-squared is their sum of squares.
+    fix: labels (as box.labels() gives them, such as "v_min[4]") of free parameters to
+        hold at their best-fit values. Use it for parameters that do not change the
+        spectrum (a v_min below the photosphere, an ion too weak to see): they make
+        J^T J singular and spoil the errors of the rest. The others' covariance is
+        then conditional on the fixed values.
     With J the derivative of the residuals with respect to the free parameters,
     chi-squared near the best fit is a bowl with curvature 2 J^T J, and the
     posterior (flat prior) is close to a Gaussian with covariance (J^T J)^-1.
@@ -207,20 +212,30 @@ def laplace(residuals, box, fixed, best, edge=1e-3):
     stays at about that of one spectrum.
 
     Returns a dict: labels, value and sigma (one entry per free parameter), cov,
-    corr, and at_edge, which marks parameters within edge (in u) of a bound,
-    where the Gaussian picture fails because the prior cuts the posterior.
+    corr, at_edge, which marks parameters within edge (in u) of a bound, where the
+    Gaussian picture fails because the prior cuts the posterior, and fixed, which
+    marks the parameters held (their sigma, rows and columns of cov are 0).
     """
+    labels = box.labels()
+    unknown = set(fix) - set(labels)
+    if unknown:
+        raise ValueError(f"fix: no free parameters named {sorted(unknown)}")
+    held = np.array([lab in fix for lab in labels])
+    keep = np.flatnonzero(~held)
     u = jnp.asarray(box.to_unit(best))
     jvp = jax.jit(lambda u, t: jax.jvp(lambda v: residuals(box.to_params(v, fixed)), (u,), (t,))[1])
     eye = np.eye(box.size)
-    J = np.stack([np.asarray(jvp(u, jnp.asarray(e))) for e in eye], axis=1)
-    cov_u = np.linalg.pinv(J.T @ J)
+    J = np.stack([np.asarray(jvp(u, jnp.asarray(eye[i]))) for i in keep], axis=1)
+    cov_u = np.zeros((box.size, box.size))
+    cov_u[np.ix_(keep, keep)] = np.linalg.pinv(J.T @ J)
     cov = cov_u * np.outer(box.width, box.width)
     sigma = np.sqrt(np.diag(cov))
     value = np.concatenate([np.asarray(best[k], dtype=float).ravel() for k in box.names])
     un = np.asarray(u)
-    return dict(labels=box.labels(), value=value, sigma=sigma, cov=cov,
-                corr=cov / np.outer(sigma, sigma), at_edge=(un < edge) | (un > 1 - edge))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        corr = np.where(np.outer(sigma, sigma) > 0, cov / np.outer(sigma, sigma), 0.0)
+    return dict(labels=labels, value=value, sigma=sigma, cov=cov, corr=corr,
+                at_edge=(un < edge) | (un > 1 - edge), fixed=held)
 
 
 def numpyro_model(lam, flux, error, ion, box, fixed, **spectrum_kw):

@@ -269,6 +269,7 @@ def run_synjax():
         --warp solve    solve for a0, a1, a2 at every run (default: free, as SYNAPPS)
         --budget S      stop after S seconds in all, compilation included
         --tag NAME      name for this run's files and results row (default: the options)
+        --max-runs A,B  most model runs on the cheap grid and on SYN++'s grid (default 600,200)
     Progress is saved after every model run to runs/sn2011fe/synjax_<tag>_progress.json.
     """
     warp = option("warp", "free")
@@ -278,7 +279,8 @@ def run_synjax():
     ion, bins = load_lines(lam)
     box = box_for(warp)
     kw = {k: v for k, v in SPEC_KW.items() if k != "flatten"}
-    stages = [("cheap grid", dict(n_v=50, n_mu=5), 600), ("SYN++ grid", dict(n_v=100, n_mu=10), 200)]
+    caps = [int(n) for n in option("max-runs", "600,200").split(",")]
+    stages = [("cheap grid", dict(n_v=50, n_mu=5), caps[0]), ("SYN++ grid", dict(n_v=100, n_mu=10), caps[1])]
     progress = RUN / f"synjax_{tag}_progress.json"
     dump = lambda obj: json.dumps(obj, default=lambda a: np.asarray(a).tolist())
     p, rows, t_start = start, [], time.perf_counter()
@@ -305,7 +307,7 @@ def run_synjax():
     total = dict(wall_s=sum(s["wall_s"] for s in rows), cpu_s=sum(s["cpu_s"] for s in rows),
                  compile_s=sum(s["compile_s"] for s in rows),
                  runs=sum(s["runs"] for s in rows), chi2=rows[-1]["chi2"])
-    options = dict(warp=warp, optimiser="lbfgs", budget_s=budget, free=box.size)
+    options = dict(warp=warp, optimiser="lbfgs", budget_s=budget, free=box.size, max_runs=caps)
     save_result({**host_info(code="synjax"), "tag": tag, "options": options, **total,
                  "stages": rows, "best": best})
     (RUN / f"synjax_{tag}_best.json").write_text(dump(dict(options=options, best=best)))
@@ -315,7 +317,14 @@ def run_synjax():
 
 
 def run_laplace():
-    """Laplace error bars at a synjax best fit: --tag NAME picks the run."""
+    """Laplace error bars at a synjax best fit.
+        --tag NAME      the run (default: this device, warp searched)
+        --fix A,B       free parameters to hold at the best fit, labelled as Box.labels
+                        gives them, e.g. v_min[4]
+        --auto-fix      also hold every parameter the data do not pin down: first a pass
+                        with nothing held, then hold each parameter whose error is wider
+                        than its bounds, and run again
+    """
     tag = option("tag", f"{jax.devices()[0].platform}-warp-free")
     lam, flux, err, _ = load_target()
     ion, bins = load_lines(lam)
@@ -325,8 +334,14 @@ def run_laplace():
     best = {k: np.asarray(v) for k, v in saved["best"].items()}
     kw = {k: v for k, v in SPEC_KW.items() if k != "flatten"}
     resid = spectrum_residuals(lam, flux, err, ion, warp=warp, bins=bins, **kw)
+    fix = [f for f in option("fix", "").split(",") if f]
     t0 = time.perf_counter()
-    r = laplace(resid, box, FIXED, best)
+    if "--auto-fix" in sys.argv:
+        r = laplace(resid, box, FIXED, best, fix=fix)
+        loose = ~r["fixed"] & ~(r["sigma"] < box.width)  # wider than the bounds, or nan
+        fix += [lab for lab, f in zip(r["labels"], loose) if f]
+        print("held (error wider than the bounds): " + ", ".join(fix))
+    r = laplace(resid, box, FIXED, best, fix=fix)
     wall = time.perf_counter() - t0
     (RUN / f"laplace_{tag}.json").write_text(json.dumps(
         {k: (np.asarray(v).tolist() if k != "labels" else v) for k, v in r.items()}))
@@ -335,6 +350,7 @@ def run_laplace():
         m = re.match(r"(\w+)\[(\d+)\]", lab)
         lab = f"{m[1]} {ION_NAMES[IONS[int(m[2])]]}" if m else lab
         print(f"  {lab:16s} {v:12.4g} +- {s:10.3g}" + ("   at a bound" if e else ""))
+    print("held: " + (", ".join(lab for lab, f in zip(r["labels"], r["fixed"]) if f) or "none"))
 
 
 # ---------------------------------------------------------------- plot

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SN 2011fe: synjax against SYNAPPS</title>
+<meta name="claude:search" content="A research report comparing two codes that fit supernova spectra: SYNAPPS, a pattern search on CPUs, and synjax, a differentiable JAX rewrite of SYN++ run on a GPU. It shows run-time tables, a chi-squared against time chart, best-fit spectra over the observed SN 2011fe spectrum, error bands and a corner plot. Reads like a ruled technical memo with figures.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a lab's technical memo for expert colleagues; plain, exact, numbers first.
+   IDEA: a planning-office report: ruled tables carry the case, figures pinned on white boards.
+   PICTURE: the chi2-against-time chart, with the speed-up figures set large beside it.
+   COLOUR and TYPE: stone ground, black ink, brick accent for the headline figures; Schibsted Grotesk.
+   LAYOUT: headline band with key figures and chart; section links; then one column of sections. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141414,#ece9e4);--ink2:light-dark(#55524d,#a8a39b);
+--panel:light-dark(#ffffff,#22201d);--rule:light-dark(#c9c5bd,#3b3833);--brick:light-dark(#c8371e,#e8664c);--soft:light-dark(#f4f2ee,#2a2825)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;margin:0 0 14px;text-wrap:balance;font-weight:700;letter-spacing:-.01em}
+h2{font-size:28px;line-height:1.15;margin:0 0 12px;text-wrap:balance}
+h3{font-size:17px;margin:26px 0 6px}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:17px;color:var(--ink2);max-width:62ch}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,44px);align-items:start}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:18px 0}
+.figs div{background:var(--bg);padding:12px 14px}
+.figs b{display:block;font-size:clamp(28px,3.4vw,40px);line-height:1.05;color:var(--brick);font-weight:700;white-space:nowrap}
+.figs span{font-size:13.5px;color:var(--ink2)}
+.slide{border-left:3px solid var(--brick);background:var(--panel);padding:12px 16px;margin-top:6px}
+.slide p{margin:0 0 4px;font-size:15px}
+.slide button{margin-top:6px}
+button{font:inherit;font-size:14px;min-height:44px;padding:0 16px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible,img:focus-visible{outline:2px solid var(--brick);outline-offset:2px}
+.board{background:#fff;border:1px solid var(--rule);padding:8px;margin:10px 0 6px}
+.board img{display:block;width:100%;height:auto;cursor:zoom-in}
+figcaption{font-size:14px;color:var(--ink2);margin:0 0 22px;max-width:80ch}
+nav.scroll{display:flex;gap:4px 22px;flex-wrap:nowrap;overflow-x:auto;padding:12px max(5vw,16px);border-block:1px solid var(--rule);background:var(--bg)}
+nav a{color:var(--ink);text-decoration:none;white-space:nowrap;font-size:15px;padding:8px 0}
+nav a:hover{color:var(--brick)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+section{border-bottom:1px solid var(--rule)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--panel)}
+th,td{padding:7px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-weight:500;color:var(--ink2);font-size:13.5px;border-bottom:1.5px solid var(--ink)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.best td{background:var(--soft)}
+.key{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:8px;border-radius:2px}
+.flag{color:var(--brick);font-weight:500}
+.muted{color:var(--ink2)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+code{font-size:14px;overflow-wrap:anywhere}
+ul{max-width:70ch;padding-left:20px}li{margin-bottom:6px}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;z-index:5;padding:16px;cursor:zoom-out}
+#zoom img{max-width:100%;max-height:100%;background:#fff}
+.fig{position:relative;min-height:340px}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:900px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header class="band"><div class="wrap top">
+  <div>
+    <h1>SN 2011fe: synjax fits in seconds what SYNAPPS fits in an hour and a half</h1>
+    <p class="lede">One spectrum, twelve ions, 41 free parameters, the same start, bounds and data for both codes. synjax is a differentiable JAX rewrite of SYN++ that fits with exact gradients on a GPU.</p>
+    <div class="figs" id="figs"></div>
+    <div class="slide" id="slide"><p class="muted">Loading…</p></div>
+  </div>
+  <div><div class="board"><img src="img/progress.png" alt="Best chi-squared so far against wall-clock time, log scales, for SYNAPPS and each synjax run" tabindex="0"></div>
+  <figcaption>Best χ² so far against wall-clock time, log scales. Each code is scored by its own model. Dots mark where a synjax run passes SYNAPPS's final χ². SYNAPPS's times are spread evenly over its run, since its cache records order, not time.</figcaption></div>
+</div></header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#setup">Set-up</a><a href="#speed">Run time</a><a href="#fits">Fits</a><a href="#check">Same-model check</a><a href="#errors">Errors</a><a href="#params">Parameters</a><a href="#disagree">Where the fits differ</a><a href="#repro">Reproduce</a>
+</nav>
+
+<main>
+<section class="band" id="setup"><div class="wrap">
+  <h2>Set-up</h2>
+  <div class="two">
+    <div>
+      <p><b>Data.</b> Gemini-N/GMOS spectrum of SN 2011fe from 2011 September 13, moved to the rest frame (cz = 241 km/s), cut to <span id="range"></span> Å and averaged into <span id="npts"></span> bins of 10 Å, with chip gaps and telluric bands masked. Errors are 2% of the flux at every point, so χ² measures shape, not noise.</p>
+      <p><b>Model.</b> Both codes use SYN++'s model: C II, O I, Na I, Mg II, Si II, Si III, S II, Ca II, Fe II, Fe III, Co II and Ni II, exponential optical-depth profiles, SYN++'s line lists (684,641 lines), unflattened flux with the quadratic warp. Free: log τ, v_min and v_e for each ion, v_phot, T_phot and the warp a0, a1, a2. Fixed: each ion's T_exc and v_max = 30,000 km/s.</p>
+      <p><b>Machine.</b> One desktop: Intel i9-14900K (8 fast and 16 slow cores) and an NVIDIA RTX 4090, which runs double precision at 1/64 of its single-precision speed. Every run had the same budget, 17,294 s.</p>
+    </div>
+    <div>
+      <p><b>What synjax changes.</b> synjax rewrites SYN++ in JAX, so the code that makes a spectrum also gives the exact derivative of χ² with respect to every parameter. It matches SYN++ to 0.009 to 0.020 of the flux. SYN++'s hard velocity edges become 50 km/s soft ones, so the derivatives exist.</p>
+      <ul>
+        <li><b>Optimiser.</b> L-BFGS-B with exact gradients, where SYNAPPS uses APPSPACK's pattern search with no gradients.</li>
+        <li><b>Two grids.</b> synjax fits first on a cheap source-function grid (50 × 5), then on SYN++'s own (100 × 10).</li>
+        <li><b>Warp solved</b> (an option, off by default). At each model run, the a0, a1, a2 that fit best follow from three linear equations, so the search drops them.</li>
+        <li><b>Error bars.</b> The Laplace approximation, C = (JᵀJ)⁻¹, from 41 forward-mode derivatives at the best fit. This takes about a minute.</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="speed"><div class="wrap">
+  <h2>Run time</h2>
+  <p>synjax passes SYNAPPS's final χ² within the first minute on the GPU and goes on to a fit with less than half SYNAPPS's χ². Wall times include compilation. CPU-hours for the GPU runs count only the host processor. “Run on” rows are later fits with higher run caps, to show where synjax stops when the caps do not cut it short.</p>
+  <div class="scroll"><table class="stack" id="speedtab"></table></div>
+  <p class="muted" style="margin-top:10px">Speed-up: SYNAPPS's wall time to its final χ² divided by synjax's time to pass that χ².</p>
+</div></section>
+
+<section class="band" id="fits"><div class="wrap">
+  <h2>The fits</h2>
+  <p>Every best fit, drawn with the synjax model on SYN++'s grid. Grey bands are masked.</p>
+  <figure style="margin:0"><div class="board"><img src="img/fits.png" alt="Observed spectrum with all best-fit models over it, and residuals below" tabindex="0"></div>
+  <figcaption>The data (black, grey band ±1σ) and every best fit, with residuals in units of σ below.</figcaption></figure>
+  <figure style="margin:0"><div class="board"><img src="img/zoom.png" alt="Six close-ups of absorption features with every fit" tabindex="0"></div>
+  <figcaption>Close-ups: Si II λ4130, the S II “W”, Si II λ5972, Si II λ6355, O I λ7774 and the Ca II infrared triplet.</figcaption></figure>
+  <figure style="margin:0"><div class="board"><img src="img/unwarped.png" alt="Each fit and the data with that fit's warp divided out" tabindex="0"></div>
+  <figcaption>The warp divided out. In each panel the data and the model are divided by that fit's warp polynomial, so the line profiles can be compared without the continuum shape the warp sets. The panel titles show how differently the fits split the continuum between T_phot and the warp.</figcaption></figure>
+  <figure style="margin:0"><div class="board"><img src="img/ions.png" alt="Each ion's spectrum alone, stacked below the full model" tabindex="0"></div>
+  <figcaption id="ionscap">What each ion does in the main synjax fit. Each trace keeps one ion and switches the other eleven off. All traces are normalised to the continuum and offset.</figcaption></figure>
+</div></section>
+
+<section class="band" id="check"><div class="wrap">
+  <h2>Same-model check</h2>
+  <p>The two codes' spectra differ slightly, so their χ² values are not directly comparable. We therefore ran SYN++ itself at every best fit and scored the result against the same data. synjax's fits stay well ahead on SYN++'s own scoring, so the gain comes from the search, not from a difference between the models.</p>
+  <div class="scroll"><table class="stack" id="xtab"></table></div>
+  <figure style="margin:16px 0 0"><div class="board"><img src="img/synpp_vs_synjax.png" alt="Difference between SYN++ and synjax spectra at each best fit" tabindex="0"></div>
+  <figcaption id="xcap"></figcaption></figure>
+</div></section>
+
+<section class="band" id="errors"><div class="wrap">
+  <h2>Errors</h2>
+  <p>synjax's gradients make error bars cheap. The Laplace approximation treats χ² near the best fit as a bowl, with covariance C = (JᵀJ)⁻¹, where J holds the derivatives of the residuals. Some parameters change nothing in the spectrum: v_min below the photosphere, and every parameter of an ion too weak to see. They make JᵀJ singular and spoil the other errors, so we hold them at their best values (<code>laplace(fix=…)</code>). The remaining errors are conditional on those held values.</p>
+  <p id="held" class="muted"></p>
+  <figure style="margin:0"><div class="board"><img src="img/band.png" alt="Best-fit spectrum with 1 and 2 sigma model bands" tabindex="0"></div>
+  <figcaption id="bandcap"></figcaption></figure>
+  <figure style="margin:0"><div class="board"><img src="img/corner.png" alt="Corner plot of selected parameters from the Laplace covariance" tabindex="0"></div>
+  <figcaption>Laplace 1σ and 2σ contours for the photosphere and for Si II and Ca II, with held parameters left out. Orange marks SYNAPPS's best fit; arrows point to values off the panel. These contours are Gaussian by construction. The next step is to sample the posterior with NUTS, to test where that picture fails.</figcaption></figure>
+</div></section>
+
+<section class="band" id="params"><div class="wrap">
+  <h2>Parameters</h2>
+  <p>v_min and v_e in km/s; log τ at 10,000 km/s. <span class="flag">Red</span>: at a bound. <i>Italic</i>: held in the Laplace step. Errors are for the synjax runs with a Laplace file.</p>
+  <div class="scroll"><table id="ptab"></table></div>
+</div></section>
+
+<section class="band" id="disagree"><div class="wrap">
+  <h2>Where the fits differ</h2>
+  <div id="disagreetext">
+  <p>The fits match the data equally well in some places and differ a lot in others. These points need an expert eye.</p>
+  <ul>
+    <li><b>T_phot and the warp trade against each other.</b> SYNAPPS ends at T_phot = 7,450 K with a mild warp (a1 = −2.1, a2 = 4.9). synjax ends near 5,500 to 5,700 K with a strong one (a1 ≈ −4.4 to −5.0, a2 = 10 to 11.6). Both make similar continua: compare the warped and unwarped figures. The warp is a quadratic in wavelength, so it can bend the continuum almost as a blackbody does. T_phot is therefore not measured by this spectrum alone. A prior on the warp, or a flux-calibrated spectrum, would separate the two.</li>
+    <li><b>Parameters at a bound.</b> a2 sits at its upper bound of +10 in both warp-searched synjax fits. The warp-solved fits, which have no bounds on the warp, put it at 11.4 and 11.6, so that bound holds the searched fits back. C II's v_e sits at its lower bound (300 km/s) and Na I's at its upper bound (12,000 km/s) in every fit, SYNAPPS's included. With v_e at 300 km/s, C II becomes a thin shell just above its v_min, and its depth is poorly set.</li>
+    <li><b>v_min below the photosphere.</b> synjax puts v_min for O I, Si III, S II and Ca II below v_phot in every fit, and Si II's too in the warp-searched fits. There v_min does nothing, since the lines form only above the photosphere. These ions are therefore undetached, and their v_min is held in the error step. SYNAPPS leaves three of its twelve v_min exactly at its v_phot and most of the rest within 400 km/s of it. In our single-ion tests its search often never moved v_min.</li>
+    <li><b>Fe II depends on how long the fit runs.</b> In every race fit, Fe II's log τ sits near −2.9, where it leaves no mark and the error step holds it. Run to convergence, both synjax fits raise it to −0.96, with v_min below the photosphere and a broad v_e of about 5,200 km/s: a weak, smooth Fe II blanket. This is a long, shallow valley in χ², where Fe II trades against Fe III, Co II and Ni II. Ni II has log τ near 0 in synjax's fits against −2.2 in SYNAPPS's. It sits at high speed (v_min ≈ 16,000 km/s) with a short e-folding, so it may be absorbing misfit near 4,800 and 7,700 Å rather than tracing real nickel. Sampling the posterior would show how far these iron-group depths are pinned down.</li>
+    <li><b>Misfits that both codes share.</b> Neither code matches the red side of Si II λ6355 near 6,300 to 6,600 Å or the region near 5,900 Å, and both fail blue of 4,100 Å. With 2% errors the best remaining χ², about 3,600 over 466 points (about 8 per point), comes from these places. It measures what the SYN++ model cannot do, not noise.</li>
+    <li><b>GPU runs are not bit-repeatable.</b> Sums on the GPU do not run in a fixed order, so two runs of the same fit take slightly different paths. The rerun with higher caps passed run 600 at a slightly higher χ² than the race run. The CPU and GPU race fits with the warp searched reach the same point (χ² 4,293 against 4,294).</li>
+  </ul>
+</div>
+</div></section>
+
+<section class="band" id="repro"><div class="wrap">
+  <h2>Reproduce</h2>
+  <p>Branch <code>fit-speedups</code> of synjax. The race is <code>benchmarks/race_2011fe.py</code> (<code>synapps</code>, <code>synjax [--warp solve] [--max-runs A,B]</code>, <code>laplace --tag T --auto-fix</code>), with the exact commands in <code>MAVERICK.md</code>. <code>benchmarks/report_2011fe.py</code> remakes every figure and table on this page.</p>
+</div></section>
+</main>
+<div id="zoom" role="dialog" aria-label="Enlarged figure"><img alt=""></div>
+
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f0 = x => x == null ? "–" : Math.round(x).toLocaleString("en-GB");
+const f1 = x => x == null ? "–" : x.toLocaleString("en-GB", {maximumFractionDigits: 1, minimumFractionDigits: 1});
+const dur = s => s == null ? "–" : s < 120 ? `${Math.round(s)} s` : s < 7200 ? `${(s / 60).toFixed(0)} min` : `${(s / 3600).toFixed(1)} h`;
+const zoom = document.getElementById("zoom");
+document.querySelectorAll(".board img").forEach(im => {
+  const open = () => { zoom.querySelector("img").src = im.src; zoom.style.display = "flex"; };
+  im.addEventListener("click", open);
+  im.addEventListener("keydown", e => { if (e.key === "Enter") open(); });
+});
+zoom.addEventListener("click", () => zoom.style.display = "none");
+document.addEventListener("keydown", e => { if (e.key === "Escape") zoom.style.display = "none"; });
+
+const stopText = s => s.replace(/STOP: TOTAL NO\. OF F,G EVALUATIONS EXCEEDS LIMIT/g, "run cap")
+  .replace(/CONVERGENCE: REL(ATIVE)?[_ ]REDUCTION[_ ]OF[_ ]F[_ ]<=[_ ]FACTR\*EPSMCH/g, "converged")
+  .replace(/CONVERGENCE: NORM_OF_PROJECTED_GRADIENT_<=_PGTOL/g, "converged (gradient zero)")
+  .replace(/stopped: time limit of \d+ s/g, "time budget");
+
+fetch("data.json").then(r => r.json()).then(D => {
+  const R = Object.fromEntries(D.runs.map(r => [r.key, r]));
+  const sp = R.synapps, main = R[D.main];
+  document.getElementById("range").textContent = `${f0(D.lam[0])} to ${f0(D.lam[1])}`;
+  document.getElementById("npts").textContent = D.n_points;
+  const gpu = R["gpu-warp-solve"], gfree = R["gpu-warp-free"];
+  const best = D.runs.filter(r => r.key !== "synapps").reduce((a, b) => a.chi2_synpp < b.chi2_synpp ? a : b);
+  const speed = gpu.t_target ? sp.wall_s / gpu.t_target : null;
+  document.getElementById("figs").innerHTML = [
+    [`${f0(gpu.t_target)} s`, `synjax on the GPU to reach SYNAPPS's final χ² (warp solved; ${f0(gfree.t_target)} s searched)`],
+    [`${(sp.wall_s / 60).toFixed(0)} min`, `SYNAPPS to converge, on ${f0(sp.cpu_h)} CPU-hours`],
+    [`${f0(speed)}×`, "faster to the same χ²"],
+    [`${(best.chi2_synpp / sp.chi2_synpp).toFixed(2)}`, "of SYNAPPS's χ² at synjax's best fit, both scored by SYN++"]
+  ].map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  const lines = [
+    `SN 2011fe, 12 ions, 41 parameters, same data, start and bounds, one desktop.`,
+    `SYNAPPS (24 CPU cores): converges in ${(sp.wall_s / 60).toFixed(0)} min, χ² ${f0(sp.chi2_synpp)}.`,
+    `synjax (one RTX 4090): passes that in ${f0(gpu.t_target)} s and stops at χ² ${f0(best.chi2_synpp)} (both scored by SYN++), ${f0(speed)}× faster.`,
+    `Exact gradients also give error bars and correlations in about a minute.`];
+  const slide = document.getElementById("slide");
+  slide.innerHTML = lines.map(l => `<p>${esc(l)}</p>`).join("") + `<button type="button" id="copy">Copy for a slide</button>`;
+  document.getElementById("copy").addEventListener("click", e => {
+    navigator.clipboard.writeText(lines.join("\n")).then(() => e.target.textContent = "Copied", () => e.target.textContent = "Copy refused: select the text");
+  });
+
+  const key = r => `<span class="key" style="background:${esc(r.colour)}"></span>`;
+  document.getElementById("speedtab").innerHTML =
+    `<thead><tr><th>Run</th><th class="n">Wall time</th><th class="n">CPU-hours</th><th class="n">Model runs</th><th class="n">To SYNAPPS's χ²</th><th class="n">Speed-up</th><th class="n">Final χ² (own model)</th><th>Stopped by</th></tr></thead><tbody>` +
+    D.runs.map(r => `<tr${r.key === D.main ? ' class="best"' : ""}><td>${key(r)}${esc(r.label)}</td><td class="n">${dur(r.wall_s + (r.compile_s || 0))}</td><td class="n">${f1(r.cpu_h)}</td><td class="n">${f0(r.runs)}</td>` +
+      `<td class="n">${r.key === "synapps" ? dur(r.wall_s) : r.t_target ? `${dur(r.t_target)} (${r.runs_target} runs)` : "–"}</td>` +
+      `<td class="n">${r.t_target ? f0(sp.wall_s / r.t_target) + "×" : "–"}</td><td class="n">${f0(r.chi2_own)}</td><td>${esc(stopText(r.stop))}</td></tr>`).join("") + "</tbody>";
+
+  document.getElementById("xtab").innerHTML =
+    `<thead><tr><th>Best fit from</th><th class="n">χ², synjax model</th><th class="n">χ², SYN++</th><th class="n">SYN++ χ² / SYNAPPS's</th></tr></thead><tbody>` +
+    D.runs.map(r => `<tr><td>${key(r)}${esc(r.label)}</td><td class="n">${f0(r.chi2_jax)}</td><td class="n">${f0(r.chi2_synpp)}</td><td class="n">${(r.chi2_synpp / sp.chi2_synpp).toFixed(2)}</td></tr>`).join("") + "</tbody>";
+  document.getElementById("xcap").textContent = `SYN++ minus synjax at each best fit, as a fraction of the median flux. SYNAPPS's own fit file gives χ² ${f0(D.synapps_fit_file_chi2)} at its best point, against ${f0(sp.chi2_synpp)} when we run SYN++ there. We have not found the cause of this ${(100 * Math.abs(sp.chi2_synpp / D.synapps_fit_file_chi2 - 1)).toFixed(1)}% gap.`;
+
+  if (main && main.laplace) {
+    const L = main.laplace, ions = D.ions;
+    const nice = lab => { const m = lab.match(/(\w+)\[(\d+)\]/); return m ? `${m[1]} ${ions[+m[2]]}` : lab; };
+    const held = L.labels.filter((l, i) => L.fixed[i]).map(nice);
+    document.getElementById("held").textContent = `Held in the ${main.label} fit: ${held.join(", ") || "none"}.`;
+    document.getElementById("ionscap").textContent += ` Fit: ${main.label}.`;
+    document.getElementById("bandcap").textContent = `${main.label}: spread of the model over draws from the Laplace covariance, with the warp solved for each draw. The 1σ band has a median half-width of ${(100 * D.band_median_1sigma).toFixed(2)}% of the flux, below the 2% errors and far below the residuals, which reach 5 to 7σ. The fit is limited by the model, not by the parameters' uncertainty.`;
+  }
+
+  // Parameter table: one column per run; value, and ± where a Laplace file exists
+  const cell = (r, name, i) => {
+    const v = Array.isArray(r.best[name]) ? r.best[name][i] : r.best[name];
+    if (v == null) return "<td class='n'>–</td>";
+    const lo = Array.isArray(D.bounds[name]?.[0]) ? D.bounds[name][0][i] : D.bounds[name]?.[0];
+    const hi = Array.isArray(D.bounds[name]?.[1]) ? D.bounds[name][1][i] : D.bounds[name]?.[1];
+    const edge = lo != null && (Math.abs(v - lo) < 1e-3 * (hi - lo) || Math.abs(v - hi) < 1e-3 * (hi - lo));
+    let err = "", it = false;
+    if (r.laplace) {
+      const lab = Array.isArray(r.best[name]) ? `${name}[${i}]` : name;
+      const j = r.laplace.labels.indexOf(lab);
+      if (j >= 0) { it = r.laplace.fixed[j]; if (!it && isFinite(r.laplace.sigma[j])) err = ` ± ${fmt(name, r.laplace.sigma[j])}`; }
+    }
+    const txt = fmt(name, v) + err;
+    return `<td class="n${edge ? " flag" : ""}">${it ? `<i>${esc(txt)}</i>` : esc(txt)}</td>`;
+  };
+  const fmt = (name, v) => name === "log_tau" || name.startsWith("a") ? v.toFixed(2) : f0(v);
+  let rows = `<thead><tr><th>Parameter</th>${D.runs.map(r => `<th class="n">${key(r)}${esc(r.label)}</th>`).join("")}</tr></thead><tbody>`;
+  for (const [n, lab] of [["v_phot", "v_phot (km/s)"], ["t_phot", "T_phot (K)"], ["a0", "a0"], ["a1", "a1"], ["a2", "a2"]])
+    rows += `<tr><td>${esc(lab)}</td>${D.runs.map(r => cell(r, n)).join("")}</tr>`;
+  D.ions.forEach((ion, i) => {
+    for (const [n, lab] of [["log_tau", "log τ"], ["v_min", "v_min"], ["v_e", "v_e"]])
+      rows += `<tr><td>${esc(ion)} ${esc(lab)}</td>${D.runs.map(r => cell(r, n, i)).join("")}</tr>`;
+  });
+  document.getElementById("ptab").innerHTML = rows + "</tbody>";
+}).catch(e => { document.getElementById("slide").innerHTML = `<p>Could not load data.json: ${esc(e.message)}</p>`; });
+}
+</script>
+</body>
+</html>

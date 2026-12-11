@@ -70,6 +70,17 @@ def test_laplace_matches_least_squares_covariance():
     assert not r["at_edge"].any()
 
 
+def test_laplace_fix_gives_conditional_covariance():
+    """Holding b fixed leaves a with the variance of a given b: 1 / (A^T A)_aa."""
+    resid, best, cov = line_problem()
+    box = Box(dict(a=(-5.0, 5.0), b=(-5.0, 5.0)))
+    r = laplace(resid, box, {}, dict(a=best[0], b=best[1]), fix=["b"])
+    assert r["sigma"][0] ** 2 == pytest.approx(1.0 / np.linalg.inv(cov)[0, 0], rel=1e-10)
+    assert r["sigma"][1] == 0.0 and list(r["fixed"]) == [False, True]
+    with pytest.raises(ValueError):
+        laplace(resid, box, {}, dict(a=best[0], b=best[1]), fix=["c"])
+
+
 def test_laplace_flags_parameters_at_a_bound():
     resid, best, _ = line_problem()
     box = Box(dict(a=(best[0], 5.0), b=(-5.0, 5.0)))
